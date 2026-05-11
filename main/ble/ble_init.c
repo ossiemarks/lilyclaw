@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include "esp_log.h"
 #include "nvs_flash.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
 #include "host/ble_hs.h"
@@ -65,6 +67,14 @@ static void nimble_host_task(void *param)
     nimble_port_freertos_deinit();
 }
 
+static void status_heartbeat_task(void *arg)
+{
+    while (1) {
+        vTaskDelay(pdMS_TO_TICKS(30000));
+        ble_status_notify("heartbeat");
+    }
+}
+
 esp_err_t ble_subsys_init(void)
 {
     esp_err_t err = nvs_flash_init();
@@ -93,6 +103,7 @@ esp_err_t ble_subsys_init(void)
     ble_tools_register();
 
     nimble_port_freertos_init(nimble_host_task);
+    xTaskCreate(status_heartbeat_task, "ble_hb", 2560, NULL, 1, NULL);
     ESP_LOGI(TAG, "ble_subsys_init: NimBLE host launched");
     return ESP_OK;
 }

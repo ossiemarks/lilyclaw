@@ -10,6 +10,7 @@
 #include "host/ble_gatt.h"
 #include "cJSON.h"
 #include "ble_uuids.h"
+#include "ble_subsys.h"
 
 static const char *TAG = "ble_gatts";
 
@@ -17,6 +18,9 @@ static int status_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                             struct ble_gatt_access_ctxt *ctxt, void *arg);
 
 static uint16_t s_status_chr_handle = 0;
+
+#define MAX_STATUS_SUBSCRIBERS 4
+static uint16_t s_status_subs[MAX_STATUS_SUBSCRIBERS];
 
 /* The LilyClaw service - only Status here; CLI and Agent added in
  * Tasks 10 and 11. */
@@ -109,4 +113,39 @@ void ble_gatts_register(void)
 uint16_t ble_gatts_status_handle(void)
 {
     return s_status_chr_handle;
+}
+
+void ble_gatts_status_set_sub(uint16_t conn_handle, bool subscribed)
+{
+    /* Remove existing entry if unsubscribing or to dedupe. */
+    for (int i = 0; i < MAX_STATUS_SUBSCRIBERS; i++) {
+        if (s_status_subs[i] == conn_handle) {
+            s_status_subs[i] = 0;
+        }
+    }
+    if (subscribed) {
+        for (int i = 0; i < MAX_STATUS_SUBSCRIBERS; i++) {
+            if (s_status_subs[i] == 0) { s_status_subs[i] = conn_handle; return; }
+        }
+        ESP_LOGW(TAG, "status subscriber table full");
+    }
+}
+
+void ble_status_notify(const char *event)
+{
+    if (s_status_chr_handle == 0) return;
+    char buf[256];
+    int len = build_status_json(buf, sizeof(buf));
+    if (len <= 0) return;
+    int sent = 0;
+    for (int i = 0; i < MAX_STATUS_SUBSCRIBERS; i++) {
+        uint16_t h = s_status_subs[i];
+        if (h == 0) continue;
+        struct os_mbuf *om = ble_hs_mbuf_from_flat(buf, len);
+        if (!om) continue;
+        int rc = ble_gatts_notify_custom(h, s_status_chr_handle, om);
+        if (rc == 0) sent++;
+        else ESP_LOGW(TAG, "notify handle=%u rc=%d", h, rc);
+    }
+    if (sent > 0) ESP_LOGI(TAG, "status notify (%s) → %d subscriber(s)", event ? event : "?", sent);
 }

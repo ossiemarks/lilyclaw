@@ -78,14 +78,30 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
             ble_gap_start_advertising();
         }
         return 0;
-    case BLE_GAP_EVENT_DISCONNECT:
+    case BLE_GAP_EVENT_DISCONNECT: {
         ESP_LOGI(TAG, "disconnect: reason=%d", event->disconnect.reason);
+        extern void ble_gatts_status_set_sub(uint16_t, bool);
+        ble_gatts_status_set_sub(event->disconnect.conn.conn_handle, false);
         ble_gap_start_advertising();
         return 0;
+    }
     case BLE_GAP_EVENT_ADV_COMPLETE:
         ESP_LOGI(TAG, "adv complete; restarting");
         ble_gap_start_advertising();
         return 0;
+    case BLE_GAP_EVENT_SUBSCRIBE: {
+        extern uint16_t ble_gatts_status_handle(void);
+        extern void ble_gatts_status_set_sub(uint16_t, bool);
+        ESP_LOGI(TAG, "subscribe: conn=%u attr=%u cur_notify=%d",
+                 event->subscribe.conn_handle,
+                 event->subscribe.attr_handle,
+                 event->subscribe.cur_notify);
+        if (event->subscribe.attr_handle == ble_gatts_status_handle()) {
+            ble_gatts_status_set_sub(event->subscribe.conn_handle,
+                                      event->subscribe.cur_notify);
+        }
+        return 0;
+    }
     default:
         return 0;
     }

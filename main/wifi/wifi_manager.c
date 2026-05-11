@@ -1,5 +1,6 @@
 #include "wifi_manager.h"
 #include "mimi_config.h"
+#include "ble_subsys.h"
 
 #include <string.h>
 #include <inttypes.h>
@@ -22,7 +23,11 @@ static void event_handler(void *arg, esp_event_base_t event_base,
     if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_START) {
         esp_wifi_connect();
     } else if (event_base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+        bool was_connected = s_connected;
         s_connected = false;
+        if (was_connected) {
+            ble_status_notify("wifi_down");
+        }
         if (s_retry_count < MIMI_WIFI_MAX_RETRY) {
             /* Exponential backoff: 1s, 2s, 4s, 8s, ... capped at 30s */
             uint32_t delay_ms = MIMI_WIFI_RETRY_BASE_MS << s_retry_count;
@@ -46,6 +51,7 @@ static void event_handler(void *arg, esp_event_base_t event_base,
         s_connected = true;
 
         xEventGroupSetBits(s_wifi_event_group, WIFI_CONNECTED_BIT);
+        ble_status_notify("wifi_up");
     }
 }
 

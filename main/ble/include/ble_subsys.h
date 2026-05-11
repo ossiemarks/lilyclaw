@@ -23,6 +23,11 @@ esp_err_t ble_subsys_stop(void);
  * has signalled sync. */
 bool ble_subsys_is_ready(void);
 
+/* Tell BLE clients that device status has changed. Safe to call from any task.
+ * No-op if no subscribers. The `event` string is informational (logged) and
+ * doesn't appear in the JSON payload — the JSON is rebuilt fresh each call. */
+void ble_status_notify(const char *event);
+
 #ifdef __cplusplus
 }
 #endif

@@ -27,6 +27,7 @@ set(SRCS
     "ble/ble_gatts.c"
     "ble/ble_security.c"
     "ble/ble_tools.c"
+    "ble/ble_gattc.c"
 )
 
 # v1.2 : ecran T-Display S3 + boutons + deep sleep

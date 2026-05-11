@@ -37,6 +37,34 @@ void ble_agent_stream(uint16_t conn_handle, const char *chunk);
 /* Send the 0x04 end-of-transmission marker over the Agent characteristic. */
 void ble_agent_stream_end(uint16_t conn_handle);
 
+#define BLE_CENTRAL_MAX_SCAN_RESULTS 32
+#define BLE_CENTRAL_MAX_SESSIONS     3
+
+typedef struct {
+    uint8_t addr[6];        /* little-endian (NimBLE-native order) */
+    uint8_t addr_type;
+    int8_t  rssi;
+    char    name[31];       /* empty if not advertised */
+    bool    connectable;
+    /* services advertised in scan response (canonical lower-case UUID strs) */
+    char    svc_uuids[4][37];
+    int     n_svc_uuids;
+} ble_scan_result_t;
+
+/* Run an active scan for up to timeout_ms. Optionally filter results by
+ * substring match on the advertised name. Caller provides the result array.
+ * Returns ESP_OK on success (even if no devices were found). */
+esp_err_t ble_central_scan(uint32_t timeout_ms,
+                            const char *name_filter,
+                            ble_scan_result_t *out,
+                            int max,
+                            int *n_results);
+
+/* Stub bodies in this task — real implementations land in Task 13. */
+esp_err_t ble_central_connect(const uint8_t addr[6], uint8_t addr_type,
+                               int *out_session_id);
+esp_err_t ble_central_disconnect(int session_id);
+
 #ifdef __cplusplus
 }
 #endif

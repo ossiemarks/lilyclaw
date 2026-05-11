@@ -100,7 +100,8 @@ esp_err_t ble_subsys_init(void)
     ble_gap_register();
     ble_gatts_register();
     ble_security_register();
-    ble_tools_register();
+    /* ble_tools_register() is invoked from app_main() after
+     * tool_registry_init(), so the registry exists when we add tools. */
 
     nimble_port_freertos_init(nimble_host_task);
     xTaskCreate(status_heartbeat_task, "ble_hb", 2560, NULL, 1, NULL);

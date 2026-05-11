@@ -92,6 +92,23 @@ esp_err_t ble_central_subscribe(int session_id, const char *chr_uuid);
 esp_err_t ble_central_drain_notifs(int session_id,
                                     char *out_json, size_t out_sz);
 
+/* ── Bond management ────────────────────────────────────────── */
+
+typedef struct {
+    char    addr_str[18];   /* "AA:BB:CC:DD:EE:FF" */
+    uint8_t addr[6];        /* big-endian display order */
+    uint8_t addr_type;
+} ble_bond_info_t;
+
+/* List currently-bonded peers. Caller passes a buffer of size `max`.
+ * On return *n holds the number written (0..max). */
+esp_err_t ble_security_list_bonds(ble_bond_info_t *out, int max, int *n);
+
+/* Delete the bond for addr_str ("AA:BB:CC:DD:EE:FF"). Tries both
+ * public and random address types. Returns ESP_ERR_NOT_FOUND if neither
+ * matched. */
+esp_err_t ble_security_delete_bond(const char *addr_str);
+
 #ifdef __cplusplus
 }
 #endif

@@ -16,6 +16,16 @@ typedef struct {
 esp_err_t tool_registry_init(void);
 
 /**
+ * Register an additional tool after tool_registry_init has been called.
+ * The tool struct is copied — caller does not need to keep it alive.
+ * Returns ESP_OK on success, ESP_ERR_NO_MEM if the registry is full.
+ *
+ * NOTE: rebuilds the tools JSON each call. Call this BEFORE the agent loop
+ * starts requesting tool descriptions if possible.
+ */
+esp_err_t tool_registry_register(const mimi_tool_t *tool);
+
+/**
  * Get the pre-built tools JSON array string for the API request.
  * Returns NULL if no tools are registered.
  */

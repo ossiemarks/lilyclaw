@@ -8,9 +8,11 @@
 #include "host/ble_hs.h"
 #include "host/ble_gap.h"
 #include "host/ble_sm.h"
+#include "host/ble_store.h"
 #include "host/util/util.h"
 
 #include "telegram/telegram_bot.h"
+#include "ble_subsys.h"
 
 static const char *TAG = "ble_sec";
 
@@ -81,4 +83,68 @@ int ble_security_on_passkey_action(struct ble_gap_event *event)
         return rc;
     }
     return 0;
+}
+
+/* ── Bond management helpers ────────────────────────────────── */
+
+esp_err_t ble_security_list_bonds(ble_bond_info_t *out, int max, int *n)
+{
+    if (!out || !n || max <= 0) return ESP_ERR_INVALID_ARG;
+    *n = 0;
+
+    int count = 0;
+    ble_addr_t peers[CONFIG_BT_NIMBLE_MAX_BONDS];
+    int rc = ble_store_util_bonded_peers(peers, &count,
+                                         CONFIG_BT_NIMBLE_MAX_BONDS);
+    if (rc != 0) {
+        ESP_LOGW(TAG, "ble_store_util_bonded_peers rc=%d", rc);
+        return ESP_FAIL;
+    }
+    int m = count > max ? max : count;
+    for (int i = 0; i < m; i++) {
+        const uint8_t *a = peers[i].val;
+        /* Display order: most-significant byte first (a[5]..a[0]). */
+        snprintf(out[i].addr_str, sizeof(out[i].addr_str),
+                 "%02X:%02X:%02X:%02X:%02X:%02X",
+                 a[5], a[4], a[3], a[2], a[1], a[0]);
+        out[i].addr[0] = a[5];
+        out[i].addr[1] = a[4];
+        out[i].addr[2] = a[3];
+        out[i].addr[3] = a[2];
+        out[i].addr[4] = a[1];
+        out[i].addr[5] = a[0];
+        out[i].addr_type = peers[i].type;
+    }
+    *n = m;
+    return ESP_OK;
+}
+
+esp_err_t ble_security_delete_bond(const char *addr_str)
+{
+    if (!addr_str) return ESP_ERR_INVALID_ARG;
+    unsigned int b[6];
+    if (sscanf(addr_str, "%x:%x:%x:%x:%x:%x",
+               &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) != 6) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    /* NimBLE stores addresses little-endian (val[0] = LSB). */
+    ble_addr_t ba = { .type = BLE_ADDR_PUBLIC };
+    ba.val[0] = (uint8_t)b[5];
+    ba.val[1] = (uint8_t)b[4];
+    ba.val[2] = (uint8_t)b[3];
+    ba.val[3] = (uint8_t)b[2];
+    ba.val[4] = (uint8_t)b[1];
+    ba.val[5] = (uint8_t)b[0];
+
+    int rc = ble_store_util_delete_peer(&ba);
+    if (rc != 0) {
+        ba.type = BLE_ADDR_RANDOM;
+        rc = ble_store_util_delete_peer(&ba);
+    }
+    if (rc != 0) {
+        ESP_LOGW(TAG, "delete bond %s rc=%d", addr_str, rc);
+        return ESP_ERR_NOT_FOUND;
+    }
+    ESP_LOGI(TAG, "Bond deleted: %s", addr_str);
+    return ESP_OK;
 }

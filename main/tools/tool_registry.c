@@ -330,6 +330,19 @@ esp_err_t tool_registry_init(void)
     return ESP_OK;
 }
 
+esp_err_t tool_registry_register(const mimi_tool_t *tool)
+{
+    if (!tool || !tool->name || !tool->execute) return ESP_ERR_INVALID_ARG;
+    if (s_tool_count >= MAX_TOOLS) {
+        ESP_LOGE(TAG, "Tool registry full, cannot add %s", tool->name);
+        return ESP_ERR_NO_MEM;
+    }
+    s_tools[s_tool_count++] = *tool;
+    ESP_LOGI(TAG, "Registered tool: %s", tool->name);
+    build_tools_json();
+    return ESP_OK;
+}
+
 const char *tool_registry_get_tools_json(void)
 {
     return s_tools_json;

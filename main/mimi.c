@@ -160,6 +160,10 @@ void app_main(void)
 
     ESP_ERROR_CHECK(llm_proxy_init());
     ESP_ERROR_CHECK(tool_registry_init());
+    if (ble_err == ESP_OK) {
+        extern void ble_tools_register(void);
+        ble_tools_register();
+    }
     ESP_ERROR_CHECK(task_scheduler_init());
     ESP_ERROR_CHECK(agent_loop_init());
 

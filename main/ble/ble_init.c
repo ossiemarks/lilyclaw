@@ -1,18 +1,109 @@
 #include "ble_subsys.h"
+
+#include <string.h>
+#include <stdio.h>
 #include "esp_log.h"
+#include "nvs_flash.h"
+#include "nimble/nimble_port.h"
+#include "nimble/nimble_port_freertos.h"
+#include "host/ble_hs.h"
+#include "host/util/util.h"
+#include "services/gap/ble_svc_gap.h"
+#include "services/gatt/ble_svc_gatt.h"
+
+#define DEVICE_NAME_PREFIX "LilyClaw"
 
 static const char *TAG = "ble";
 static bool s_ready = false;
+static char s_device_name[16];
+
+/* Forward declarations from peer files in this component; resolved at link
+ * time. Each is implemented in a later task. */
+void ble_gap_register(void);
+void ble_gap_start_advertising(void);
+void ble_gatts_register(void);
+void ble_security_register(void);
+void ble_tools_register(void);
+
+static void on_reset(int reason)
+{
+    ESP_LOGE(TAG, "NimBLE reset; reason=%d", reason);
+}
+
+static void on_sync(void)
+{
+    int rc = ble_hs_util_ensure_addr(0);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "ble_hs_util_ensure_addr: %d", rc);
+        return;
+    }
+    uint8_t addr_type = 0;
+    rc = ble_hs_id_infer_auto(0, &addr_type);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "ble_hs_id_infer_auto: %d", rc);
+        return;
+    }
+    uint8_t addr_val[6];
+    ble_hs_id_copy_addr(addr_type, addr_val, NULL);
+
+    snprintf(s_device_name, sizeof(s_device_name), "%s-%02X%02X",
+             DEVICE_NAME_PREFIX, addr_val[4], addr_val[5]);
+    ESP_LOGI(TAG, "device name: %s  addr=%02x:%02x:%02x:%02x:%02x:%02x",
+             s_device_name, addr_val[5], addr_val[4], addr_val[3],
+             addr_val[2], addr_val[1], addr_val[0]);
+
+    ble_svc_gap_device_name_set(s_device_name);
+
+    s_ready = true;
+    ble_gap_start_advertising();
+}
+
+static void nimble_host_task(void *param)
+{
+    ESP_LOGI(TAG, "NimBLE host task started");
+    nimble_port_run();
+    nimble_port_freertos_deinit();
+}
 
 esp_err_t ble_subsys_init(void)
 {
-    ESP_LOGI(TAG, "ble_subsys_init: stub (not yet wired)");
-    s_ready = false;
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        err = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(err);
+
+    err = nimble_port_init();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "nimble_port_init: %d", err);
+        return err;
+    }
+
+    ble_hs_cfg.reset_cb = on_reset;
+    ble_hs_cfg.sync_cb  = on_sync;
+    ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
+
+    ble_svc_gap_init();
+    ble_svc_gatt_init();
+
+    ble_gap_register();
+    ble_gatts_register();
+    ble_security_register();
+    ble_tools_register();
+
+    nimble_port_freertos_init(nimble_host_task);
+    ESP_LOGI(TAG, "ble_subsys_init: NimBLE host launched");
     return ESP_OK;
 }
 
 esp_err_t ble_subsys_stop(void)
 {
+    int rc = nimble_port_stop();
+    if (rc != 0) {
+        ESP_LOGW(TAG, "nimble_port_stop: %d", rc);
+    }
+    nimble_port_deinit();
     s_ready = false;
     return ESP_OK;
 }

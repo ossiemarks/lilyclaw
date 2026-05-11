@@ -21,6 +21,7 @@ set(SRCS
     "tools/tool_timer.c"
     "scheduler/task_scheduler.c"
     "portal/captive_portal.c"
+    "ble/ble_init.c"
 )
 
 # v1.2 : ecran T-Display S3 + boutons + deep sleep
@@ -49,7 +50,7 @@ endif()
 
 idf_component_register(
     SRCS ${SRCS}
-    INCLUDE_DIRS "."
+    INCLUDE_DIRS "." "ble/include"
     REQUIRES
         nvs_flash esp_wifi esp_netif esp_http_client esp_http_server
         esp_https_ota esp_event json spiffs console vfs app_update esp-tls

@@ -2,6 +2,7 @@
 #include "esp_log.h"
 #include "host/ble_hs.h"
 #include "host/ble_gap.h"
+#include "host/ble_store.h"
 #include "services/gap/ble_svc_gap.h"
 #include "ble_uuids.h"
 
@@ -101,6 +102,25 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
                                       event->subscribe.cur_notify);
         }
         return 0;
+    }
+    case BLE_GAP_EVENT_PASSKEY_ACTION: {
+        extern int ble_security_on_passkey_action(struct ble_gap_event *);
+        return ble_security_on_passkey_action(event);
+    }
+    case BLE_GAP_EVENT_ENC_CHANGE:
+        ESP_LOGI(TAG, "encryption %s status=%d conn=%u",
+                 event->enc_change.status == 0 ? "ON" : "FAIL",
+                 event->enc_change.status,
+                 event->enc_change.conn_handle);
+        return 0;
+    case BLE_GAP_EVENT_REPEAT_PAIRING: {
+        /* Bonded peer is requesting re-pairing — delete the old bond and
+         * accept the fresh pairing. */
+        struct ble_gap_conn_desc desc;
+        if (ble_gap_conn_find(event->repeat_pairing.conn_handle, &desc) == 0) {
+            ble_store_util_delete_peer(&desc.peer_id_addr);
+        }
+        return BLE_GAP_REPEAT_PAIRING_RETRY;
     }
     default:
         return 0;

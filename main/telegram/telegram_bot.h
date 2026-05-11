@@ -25,3 +25,14 @@ esp_err_t telegram_send_message(const char *chat_id, const char *text);
  */
 esp_err_t telegram_set_token(const char *token);
 
+/**
+ * Get the owner chat id (first entry in the allowed chat whitelist) as
+ * a null-terminated string written into out_buf.
+ *
+ * @return true if a chat id was written; false if none configured or
+ *         out_buf too small.
+ */
+#include <stddef.h>
+#include <stdbool.h>
+bool telegram_get_owner_chat_id(char *out_buf, size_t out_sz);
+

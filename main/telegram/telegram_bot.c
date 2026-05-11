@@ -565,6 +565,21 @@ esp_err_t telegram_bot_start(void)
     return (ret == pdPASS) ? ESP_OK : ESP_FAIL;
 }
 
+bool telegram_get_owner_chat_id(char *out_buf, size_t out_sz)
+{
+    if (!out_buf || out_sz == 0) return false;
+    out_buf[0] = '\0';
+    if (s_allowed_chats[0] == '\0') return false;
+
+    const char *p = s_allowed_chats;
+    const char *comma = strchr(p, ',');
+    size_t len = comma ? (size_t)(comma - p) : strlen(p);
+    if (len == 0 || len >= out_sz) return false;
+    memcpy(out_buf, p, len);
+    out_buf[len] = '\0';
+    return true;
+}
+
 esp_err_t telegram_send_message(const char *chat_id, const char *text)
 {
     if (s_bot_token[0] == '\0') {

@@ -2,6 +2,7 @@
 
 #include "esp_err.h"
 #include <stdbool.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -27,6 +28,14 @@ bool ble_subsys_is_ready(void);
  * No-op if no subscribers. The `event` string is informational (logged) and
  * doesn't appear in the JSON payload — the JSON is rebuilt fresh each call. */
 void ble_status_notify(const char *event);
+
+/* Stream a UTF-8 text chunk over the Agent characteristic to the given
+ * connection. The function splits the chunk into MTU-sized notifies if needed.
+ * Safe no-op if the Agent characteristic isn't registered yet. */
+void ble_agent_stream(uint16_t conn_handle, const char *chunk);
+
+/* Send the 0x04 end-of-transmission marker over the Agent characteristic. */
+void ble_agent_stream_end(uint16_t conn_handle);
 
 #ifdef __cplusplus
 }

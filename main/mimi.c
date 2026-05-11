@@ -1,4 +1,6 @@
 #include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -90,6 +92,10 @@ static void outbound_dispatch_task(void *arg)
             telegram_send_message(msg.chat_id, msg.content);
         } else if (strcmp(msg.channel, MIMI_CHAN_WEBSOCKET) == 0) {
             ws_server_send(msg.chat_id, msg.content);
+        } else if (strcmp(msg.channel, MIMI_CHAN_BLE) == 0) {
+            uint16_t conn = (uint16_t)atoi(msg.chat_id);
+            ble_agent_stream(conn, msg.content);
+            ble_agent_stream_end(conn);
         } else {
             ESP_LOGW(TAG, "Unknown channel: %s", msg.channel);
         }

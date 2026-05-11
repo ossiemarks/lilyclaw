@@ -1,2 +1,14 @@
 # MimiClaw - Common Default Configuration
 # Target-specific settings are in sdkconfig.defaults.esp32s3
+
+# --- BLE prep (probe/ble-iram-prep): free IRAM for NimBLE ---
+# Relocate non-hot Wi-Fi paths from IRAM to flash. The Wi-Fi driver
+# exposes three IRAM-opt knobs; turning them off pushes ~16-24 KB of
+# code out of IRAM at a tiny throughput cost (acceptable on idle
+# Telegram/LLM workloads, which are the dominant traffic).
+CONFIG_ESP_WIFI_IRAM_OPT=n
+CONFIG_ESP_WIFI_RX_IRAM_OPT=n
+CONFIG_ESP_WIFI_SLP_IRAM_OPT=n
+# LWIP: keep IP/TCP code in flash. Already the default in v5.3.2 but
+# pin it explicitly so a future menuconfig save can't silently re-enable.
+CONFIG_LWIP_IRAM_OPTIMIZATION=n

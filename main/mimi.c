@@ -13,6 +13,7 @@
 #include "bus/message_bus.h"
 #include "wifi/wifi_manager.h"
 #include "telegram/telegram_bot.h"
+#include "ble_subsys.h"
 #include "llm/llm_proxy.h"
 #include "agent/agent_loop.h"
 #include "memory/memory_store.h"
@@ -144,6 +145,13 @@ void app_main(void)
     ESP_ERROR_CHECK(wifi_manager_init());
     ESP_ERROR_CHECK(http_proxy_init());
     ESP_ERROR_CHECK(telegram_bot_init());
+
+    ESP_LOGI(TAG, "Initializing BLE subsystem...");
+    esp_err_t ble_err = ble_subsys_init();
+    if (ble_err != ESP_OK) {
+        ESP_LOGE(TAG, "BLE init failed: %d (continuing without BLE)", ble_err);
+    }
+
     ESP_ERROR_CHECK(llm_proxy_init());
     ESP_ERROR_CHECK(tool_registry_init());
     ESP_ERROR_CHECK(task_scheduler_init());

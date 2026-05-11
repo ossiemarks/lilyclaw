@@ -11,25 +11,37 @@
 #include "cJSON.h"
 #include "ble_uuids.h"
 #include "ble_subsys.h"
+#include "cli/serial_cli.h"
 
 static const char *TAG = "ble_gatts";
 
 static int status_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                             struct ble_gatt_access_ctxt *ctxt, void *arg);
+static int cli_access_cb(uint16_t conn_handle, uint16_t attr_handle,
+                         struct ble_gatt_access_ctxt *ctxt, void *arg);
 
 static uint16_t s_status_chr_handle = 0;
+static uint16_t s_cli_chr_handle = 0;
 
 #define MAX_STATUS_SUBSCRIBERS 4
 static uint16_t s_status_subs[MAX_STATUS_SUBSCRIBERS];
 
-/* The LilyClaw service - only Status here; CLI and Agent added in
- * Tasks 10 and 11. */
+/* The LilyClaw service - Status (read-open) + CLI (bonded write/notify).
+ * Agent added in Task 11. */
 static const struct ble_gatt_chr_def s_lilyclaw_chars[] = {
     {
         .uuid       = &LILYCLAW_STATUS_CHR_UUID.u,
         .access_cb  = status_access_cb,
         .flags      = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_NOTIFY,
         .val_handle = &s_status_chr_handle,
+    },
+    {
+        .uuid         = &LILYCLAW_CLI_CHR_UUID.u,
+        .access_cb    = cli_access_cb,
+        .flags        = BLE_GATT_CHR_F_WRITE_AUTHEN | BLE_GATT_CHR_F_WRITE_ENC
+                      | BLE_GATT_CHR_F_NOTIFY,
+        .val_handle   = &s_cli_chr_handle,
+        .min_key_size = 16,
     },
     { 0 } /* terminator */
 };
@@ -94,6 +106,68 @@ static int status_access_cb(uint16_t conn_handle, uint16_t attr_handle,
     return 0;
 }
 
+static int cli_access_cb(uint16_t conn_handle, uint16_t attr_handle,
+                         struct ble_gatt_access_ctxt *ctxt, void *arg)
+{
+    if (ctxt->op != BLE_GATT_ACCESS_OP_WRITE_CHR) {
+        return BLE_ATT_ERR_UNLIKELY;
+    }
+    /* NimBLE has already validated security level vs WRITE_AUTHEN|WRITE_ENC
+     * flags before reaching us, so any inbound write is from an authenticated
+     * bonded peer with min_key_size=16. */
+    char line[513] = {0};
+    uint16_t avail = OS_MBUF_PKTLEN(ctxt->om);
+    if (avail >= sizeof(line)) {
+        return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+    }
+    uint16_t copied = 0;
+    int rc = ble_hs_mbuf_to_flat(ctxt->om, line, sizeof(line) - 1, &copied);
+    if (rc != 0) return BLE_ATT_ERR_UNLIKELY;
+    line[copied] = '\0';
+    while (copied > 0 && (line[copied - 1] == '\n' || line[copied - 1] == '\r')) {
+        line[--copied] = '\0';
+    }
+    if (copied == 0) {
+        return 0; /* empty write, nothing to do */
+    }
+
+    ESP_LOGI(TAG, "CLI write conn=%u: %s", conn_handle, line);
+
+    static char out[1024];
+    out[0] = '\0';
+    int run_rc = serial_cli_run_to_buf(line, out, sizeof(out));
+    if (run_rc != 0) {
+        size_t n = strlen(out);
+        snprintf(out + n, sizeof(out) - n, "\n(cli rc=%d)\n", run_rc);
+    }
+
+    /* Stream output line-by-line as separate notifications. */
+    char *p = out;
+    while (*p) {
+        char *eol = strchr(p, '\n');
+        size_t n = eol ? (size_t)(eol - p) : strlen(p);
+        /* Trim trailing CR if present. */
+        if (n > 0 && p[n - 1] == '\r') n--;
+        if (n > 0) {
+            struct os_mbuf *om = ble_hs_mbuf_from_flat(p, n);
+            if (om) {
+                int nrc = ble_gatts_notify_custom(conn_handle, s_cli_chr_handle, om);
+                if (nrc != 0) ESP_LOGW(TAG, "CLI notify rc=%d", nrc);
+            }
+        }
+        if (!eol) break;
+        p = eol + 1;
+    }
+    /* Final EOT byte signals end of response. */
+    uint8_t eot = 0x04;
+    struct os_mbuf *om = ble_hs_mbuf_from_flat(&eot, 1);
+    if (om) {
+        int nrc = ble_gatts_notify_custom(conn_handle, s_cli_chr_handle, om);
+        if (nrc != 0) ESP_LOGW(TAG, "CLI EOT notify rc=%d", nrc);
+    }
+    return 0;
+}
+
 void ble_gatts_register(void)
 {
     int rc = ble_gatts_count_cfg(s_gatt_svcs);
@@ -106,7 +180,12 @@ void ble_gatts_register(void)
         ESP_LOGE(TAG, "ble_gatts_add_svcs: %d", rc);
         return;
     }
-    ESP_LOGI(TAG, "LilyClaw service registered (Status only)");
+    ESP_LOGI(TAG, "LilyClaw service registered (Status + CLI)");
+}
+
+uint16_t ble_gatts_cli_handle(void)
+{
+    return s_cli_chr_handle;
 }
 
 /* Used by ble_gap.c for CCCD subscription routing (added in Task 8). */

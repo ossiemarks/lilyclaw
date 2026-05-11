@@ -398,6 +398,43 @@ static int cmd_restart(int argc, char **argv)
     return 0;  /* unreachable */
 }
 
+/* --- run-to-buffer wrapper (used by BLE CLI characteristic) --- */
+int serial_cli_run_to_buf(const char *cmdline, char *out_buf, size_t out_sz)
+{
+    if (!out_buf || out_sz == 0) return -1;
+    out_buf[0] = '\0';
+    if (!cmdline) return -1;
+
+    FILE *saved_stdout = stdout;
+    FILE *mem = fmemopen(out_buf, out_sz - 1, "w");
+    if (!mem) {
+        ESP_LOGW(TAG, "fmemopen failed");
+        return -1;
+    }
+    /* Line-buffered so command output is captured incrementally. */
+    setvbuf(mem, NULL, _IOLBF, 0);
+
+    stdout = mem;
+    int cmd_rc = 0;
+    esp_err_t rc = esp_console_run(cmdline, &cmd_rc);
+    fflush(stdout);
+    stdout = saved_stdout;
+    fclose(mem);
+    out_buf[out_sz - 1] = '\0';
+
+    if (rc == ESP_ERR_NOT_FOUND) {
+        size_t n = strlen(out_buf);
+        snprintf(out_buf + n, out_sz - n, "unknown command: %s\n", cmdline);
+        return 127;
+    }
+    if (rc != ESP_OK) {
+        size_t n = strlen(out_buf);
+        snprintf(out_buf + n, out_sz - n, "console error: %s\n", esp_err_to_name(rc));
+        return -1;
+    }
+    return cmd_rc;
+}
+
 esp_err_t serial_cli_init(void)
 {
     esp_console_repl_t *repl = NULL;

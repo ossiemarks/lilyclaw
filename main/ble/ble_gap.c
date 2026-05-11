@@ -1,5 +1,92 @@
-/* Implemented in Task 6. */
+#include <string.h>
 #include "esp_log.h"
+#include "host/ble_hs.h"
+#include "host/ble_gap.h"
+#include "services/gap/ble_svc_gap.h"
+#include "ble_uuids.h"
+
 static const char *TAG = "ble_gap";
-void ble_gap_register(void) { /* stub */ }
-void ble_gap_start_advertising(void) { ESP_LOGI(TAG, "advertising stub"); }
+static uint8_t s_own_addr_type;
+
+static int gap_event_cb(struct ble_gap_event *event, void *arg);
+
+void ble_gap_register(void)
+{
+    /* No-op at register time; everything happens on host sync. */
+}
+
+void ble_gap_start_advertising(void)
+{
+    if (ble_gap_adv_active()) {
+        return;
+    }
+
+    int rc = ble_hs_id_infer_auto(0, &s_own_addr_type);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "ble_hs_id_infer_auto: %d", rc);
+        return;
+    }
+
+    struct ble_hs_adv_fields fields = {0};
+    fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
+    fields.tx_pwr_lvl_is_present = 1;
+    fields.tx_pwr_lvl = BLE_HS_ADV_TX_PWR_LVL_AUTO;
+    const char *name = ble_svc_gap_device_name();
+    fields.name = (uint8_t *)name;
+    fields.name_len = strlen(name);
+    fields.name_is_complete = 1;
+
+    rc = ble_gap_adv_set_fields(&fields);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "adv_set_fields: %d", rc);
+        return;
+    }
+
+    /* Scan response carries the 128-bit service UUID (too big for primary adv). */
+    struct ble_hs_adv_fields rsp = {0};
+    rsp.uuids128 = (ble_uuid128_t *)&LILYCLAW_SVC_UUID;
+    rsp.num_uuids128 = 1;
+    rsp.uuids128_is_complete = 1;
+    rc = ble_gap_adv_rsp_set_fields(&rsp);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "adv_rsp_set_fields: %d", rc);
+        return;
+    }
+
+    struct ble_gap_adv_params params = {0};
+    params.conn_mode = BLE_GAP_CONN_MODE_UND;
+    params.disc_mode = BLE_GAP_DISC_MODE_GEN;
+    params.itvl_min = BLE_GAP_ADV_FAST_INTERVAL1_MIN; /* 30 ms */
+    params.itvl_max = BLE_GAP_ADV_FAST_INTERVAL1_MAX; /* 60 ms */
+
+    rc = ble_gap_adv_start(s_own_addr_type, NULL, BLE_HS_FOREVER,
+                           &params, gap_event_cb, NULL);
+    if (rc != 0) {
+        ESP_LOGE(TAG, "adv_start: %d", rc);
+        return;
+    }
+    ESP_LOGI(TAG, "advertising started");
+}
+
+static int gap_event_cb(struct ble_gap_event *event, void *arg)
+{
+    switch (event->type) {
+    case BLE_GAP_EVENT_CONNECT:
+        ESP_LOGI(TAG, "connect: status=%d conn_handle=%d",
+                 event->connect.status, event->connect.conn_handle);
+        if (event->connect.status != 0) {
+            ble_gap_start_advertising();
+        }
+        return 0;
+    case BLE_GAP_EVENT_DISCONNECT:
+        ESP_LOGI(TAG, "disconnect: reason=%d", event->disconnect.reason);
+        ble_gap_start_advertising();
+        return 0;
+    case BLE_GAP_EVENT_ADV_COMPLETE:
+        ESP_LOGI(TAG, "adv complete; restarting");
+        ble_gap_start_advertising();
+        return 0;
+    default:
+        return 0;
+    }
+}

@@ -22,6 +22,7 @@ set(SRCS
     "scheduler/task_scheduler.c"
     "portal/captive_portal.c"
     "ble/ble_init.c"
+    "ble/ble_uuids.c"
     "ble/ble_gap.c"
     "ble/ble_gatts.c"
     "ble/ble_security.c"

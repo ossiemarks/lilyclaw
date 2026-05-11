@@ -7,7 +7,7 @@ import asyncio
 import json
 from bleak import BleakClient, BleakScanner
 
-STATUS_CHR_UUID = "c1ab0100-face-4c49-9c0e-a12c7de89f00"
+STATUS_CHR_UUID = "c1ab0001-face-4c49-9c0e-a12c7de89f00"
 
 
 async def main():

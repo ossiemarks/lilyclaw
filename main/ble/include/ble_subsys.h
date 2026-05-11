@@ -60,10 +60,37 @@ esp_err_t ble_central_scan(uint32_t timeout_ms,
                             int max,
                             int *n_results);
 
-/* Stub bodies in this task — real implementations land in Task 13. */
 esp_err_t ble_central_connect(const uint8_t addr[6], uint8_t addr_type,
                                int *out_session_id);
 esp_err_t ble_central_disconnect(int session_id);
+
+typedef struct {
+    char uuid[37];          /* canonical lowercase UUID string */
+    uint16_t handle;
+    uint16_t end_handle;
+} ble_svc_descr_t;
+
+typedef struct {
+    char uuid[37];
+    uint16_t val_handle;
+    uint8_t  properties;    /* BLE_GATT_CHR_PROP_* bits */
+} ble_chr_descr_t;
+
+esp_err_t ble_central_list_services(int session_id,
+                                     ble_svc_descr_t *out, int max, int *n);
+esp_err_t ble_central_list_chars(int session_id,
+                                  const char *svc_uuid,
+                                  ble_chr_descr_t *out, int max, int *n);
+esp_err_t ble_central_read(int session_id, const char *chr_uuid,
+                            uint8_t *out, size_t out_sz, size_t *out_len);
+esp_err_t ble_central_write(int session_id, const char *chr_uuid,
+                             const uint8_t *data, size_t len);
+
+/* Subscribe to notify on `chr_uuid`. Buffered notifs are read out via
+ * ble_central_drain_notifs which returns a JSON-encoded string. */
+esp_err_t ble_central_subscribe(int session_id, const char *chr_uuid);
+esp_err_t ble_central_drain_notifs(int session_id,
+                                    char *out_json, size_t out_sz);
 
 #ifdef __cplusplus
 }

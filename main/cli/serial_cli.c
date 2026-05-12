@@ -19,6 +19,8 @@
 #include "nvs_flash.h"
 #include "nvs.h"
 #include "argtable3/argtable3.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 
 static const char *TAG = "cli";
 
@@ -398,6 +400,25 @@ static int cmd_restart(int argc, char **argv)
     return 0;  /* unreachable */
 }
 
+/* --- ble_restart command --- */
+static int cmd_ble_restart(int argc, char **argv)
+{
+    extern esp_err_t ble_subsys_stop(void);
+    extern esp_err_t ble_subsys_init(void);
+    printf("Restarting BLE subsystem (Wi-Fi/Telegram unaffected)...\n");
+    ble_subsys_stop();
+    vTaskDelay(pdMS_TO_TICKS(500));
+    esp_err_t e = ble_subsys_init();
+    printf("BLE restart %s (rc=%d)\n", e == ESP_OK ? "OK" : "FAILED", e);
+    return 0;
+}
+
+static const esp_console_cmd_t s_ble_restart_cmd = {
+    .command = "ble_restart",
+    .help    = "Stop and re-init the BLE subsystem (does not affect Wi-Fi)",
+    .func    = cmd_ble_restart,
+};
+
 /* --- run-to-buffer wrapper (used by BLE CLI characteristic) --- */
 int serial_cli_run_to_buf(const char *cmdline, char *out_buf, size_t out_sz)
 {
@@ -655,6 +676,9 @@ esp_err_t serial_cli_init(void)
         .func = &cmd_restart,
     };
     esp_console_cmd_register(&restart_cmd);
+
+    /* ble_restart */
+    esp_console_cmd_register(&s_ble_restart_cmd);
 
     /* Start REPL */
     ESP_ERROR_CHECK(esp_console_start_repl(repl));

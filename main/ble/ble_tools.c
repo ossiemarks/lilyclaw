@@ -487,6 +487,49 @@ static esp_err_t tool_ble_subscribe(const char *input_json,
     }
 }
 
+/* ── ble_list_bonded ──────────────────────────────────── */
+
+static esp_err_t tool_ble_list_bonded(const char *input_json,
+                                       char *output, size_t output_size)
+{
+    cJSON *args = input_json ? cJSON_Parse(input_json) : NULL;
+    /* Optional `delete:"AA:BB:..."` argument unbonds that address first. */
+    if (args) {
+        cJSON *del = cJSON_GetObjectItem(args, "delete");
+        if (cJSON_IsString(del) && del->valuestring) {
+            esp_err_t derr = ble_security_delete_bond(del->valuestring);
+            if (derr == ESP_ERR_NOT_FOUND) {
+                cJSON_Delete(args);
+                return build_err(output, output_size, "BOND_NOT_FOUND",
+                                  "no bond for that address", false);
+            }
+            if (derr != ESP_OK) {
+                cJSON_Delete(args);
+                return build_err(output, output_size, "INTERNAL",
+                                  "delete failed", true);
+            }
+        }
+        cJSON_Delete(args);
+    }
+    ble_bond_info_t bonds[16];
+    int n = 0;
+    if (ble_security_list_bonds(bonds, 16, &n) != ESP_OK) {
+        return build_err(output, output_size, "INTERNAL",
+                          "could not list bonds", true);
+    }
+    cJSON *arr = cJSON_CreateArray();
+    for (int i = 0; i < n; i++) {
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddStringToObject(o, "addr", bonds[i].addr_str);
+        cJSON_AddNumberToObject(o, "addr_type", bonds[i].addr_type);
+        cJSON_AddItemToArray(arr, o);
+    }
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddItemToObject(root, "bonds", arr);
+    cJSON_AddNumberToObject(root, "count", n);
+    return build_ok(output, output_size, root);
+}
+
 /* ── Registration ─────────────────────────────────────────── */
 
 void ble_tools_register(void)
@@ -639,5 +682,22 @@ void ble_tools_register(void)
     if (tool_registry_register(&sb) != ESP_OK)
         ESP_LOGW(TAG, "register ble_subscribe failed");
 
-    ESP_LOGI(TAG, "registered ble_list_services, ble_list_chars, ble_read, ble_write, ble_subscribe");
+    mimi_tool_t lb = {
+        .name = "ble_list_bonded",
+        .description =
+            "List BLE-bonded peers (paired phones/tablets). Optionally "
+            "unbond a specific address by including {\"delete\":"
+            "\"AA:BB:CC:DD:EE:FF\"}. Always returns the current bond list.",
+        .input_schema_json =
+            "{\"type\":\"object\","
+            "\"properties\":{"
+            "\"delete\":{\"type\":\"string\","
+            "\"description\":\"Address to unbond, e.g. AA:BB:CC:DD:EE:FF\"}},"
+            "\"required\":[]}",
+        .execute = tool_ble_list_bonded,
+    };
+    if (tool_registry_register(&lb) != ESP_OK)
+        ESP_LOGW(TAG, "register ble_list_bonded failed");
+
+    ESP_LOGI(TAG, "registered ble_list_services, ble_list_chars, ble_read, ble_write, ble_subscribe, ble_list_bonded");
 }

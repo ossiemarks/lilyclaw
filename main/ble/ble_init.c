@@ -92,7 +92,9 @@ esp_err_t ble_subsys_init(void)
 
     ble_hs_cfg.reset_cb = on_reset;
     ble_hs_cfg.sync_cb  = on_sync;
-    ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
+    /* ble_hs_cfg.store_status_cb is set in ble_security_register
+     * — we use a custom callback that rejects overflow instead of
+     * the default round-robin eviction. */
 
     ble_svc_gap_init();
     ble_svc_gatt_init();

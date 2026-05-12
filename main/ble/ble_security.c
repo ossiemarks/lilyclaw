@@ -16,6 +16,23 @@
 
 static const char *TAG = "ble_sec";
 
+/* Bond-store overflow callback. NimBLE fires this when the bond store can't
+ * fit a new entry. We reject the new bond instead of evicting an existing one
+ * (the default ble_store_util_status_rr policy would round-robin evict, which
+ * an attacker could exploit by spamming pair attempts to push out the user's
+ * real phone). */
+static int sec_store_status_cb(struct ble_store_status_event *event, void *arg)
+{
+    switch (event->event_code) {
+    case BLE_STORE_EVENT_OVERFLOW:
+    case BLE_STORE_EVENT_FULL:
+        ESP_LOGW(TAG, "bond store overflow/full; rejecting new bond");
+        return BLE_HS_ENOMEM;
+    default:
+        return 0;
+    }
+}
+
 void ble_security_register(void)
 {
     /* Capabilities: display only (we have no screen — we relay the passkey
@@ -26,6 +43,10 @@ void ble_security_register(void)
     ble_hs_cfg.sm_sc              = 1;
     ble_hs_cfg.sm_our_key_dist    = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
     ble_hs_cfg.sm_their_key_dist  = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
+
+    /* Reject bond-store overflow rather than evicting (anti-spam). */
+    ble_hs_cfg.store_status_cb    = sec_store_status_cb;
+    ble_hs_cfg.store_status_arg   = NULL;
 
     ESP_LOGI(TAG, "SMP configured: SC+bonding+MITM, IO_CAP=DISP_ONLY");
 }

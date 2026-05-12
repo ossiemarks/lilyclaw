@@ -195,6 +195,298 @@ static esp_err_t tool_ble_disconnect(const char *input_json,
     return build_ok(output, output_size, NULL);
 }
 
+/* ── hex helpers ────────────────────────────────────────── */
+
+static int hex_decode(const char *hex, uint8_t *out, size_t out_sz, size_t *out_len)
+{
+    if (!hex) return -1;
+    size_t hl = strlen(hex);
+    if (hl % 2 || hl / 2 > out_sz) return -1;
+    for (size_t i = 0; i < hl / 2; i++) {
+        unsigned int b;
+        if (sscanf(hex + 2*i, "%2x", &b) != 1) return -1;
+        out[i] = (uint8_t)b;
+    }
+    *out_len = hl / 2;
+    return 0;
+}
+
+static void hex_encode(const uint8_t *in, size_t in_len, char *out)
+{
+    static const char H[] = "0123456789ABCDEF";
+    for (size_t i = 0; i < in_len; i++) {
+        out[2*i]   = H[in[i] >> 4];
+        out[2*i+1] = H[in[i] & 0xF];
+    }
+    out[2*in_len] = 0;
+}
+
+/* ── ble_list_services ─────────────────────────────────── */
+
+static esp_err_t tool_ble_list_services(const char *input_json,
+                                          char *output, size_t output_size)
+{
+    if (!input_json) return build_err(output, output_size, "INVALID_ARG",
+                                       "session_id required", false);
+    cJSON *args = cJSON_Parse(input_json);
+    if (!args) return build_err(output, output_size, "INVALID_ARG",
+                                 "bad JSON", false);
+    cJSON *s = cJSON_GetObjectItem(args, "session_id");
+    if (!cJSON_IsNumber(s)) {
+        cJSON_Delete(args);
+        return build_err(output, output_size, "INVALID_ARG",
+                          "session_id required (integer)", false);
+    }
+    int session_id = (int)s->valuedouble;
+    cJSON_Delete(args);
+
+    ble_svc_descr_t svcs[16];
+    int n = 0;
+    esp_err_t err = ble_central_list_services(session_id, svcs, 16, &n);
+    if (err == ESP_ERR_INVALID_STATE) {
+        return build_err(output, output_size, "INVALID_SESSION",
+                          "session not active", false);
+    }
+    if (err == ESP_ERR_TIMEOUT) {
+        return build_err(output, output_size, "DISCOVERY_FAILED",
+                          "discovery timed out", true);
+    }
+    if (err != ESP_OK) {
+        return build_err(output, output_size, "DISCOVERY_FAILED",
+                          "discovery error", true);
+    }
+    cJSON *arr = cJSON_CreateArray();
+    for (int i = 0; i < n; i++) {
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddStringToObject(o, "uuid", svcs[i].uuid);
+        cJSON_AddNumberToObject(o, "handle", svcs[i].handle);
+        cJSON_AddNumberToObject(o, "end_handle", svcs[i].end_handle);
+        cJSON_AddItemToArray(arr, o);
+    }
+    return build_ok(output, output_size, arr);
+}
+
+/* ── ble_list_chars ───────────────────────────────────── */
+
+#include "host/ble_gatt.h"   /* for BLE_GATT_CHR_PROP_* */
+
+static esp_err_t tool_ble_list_chars(const char *input_json,
+                                       char *output, size_t output_size)
+{
+    if (!input_json) return build_err(output, output_size, "INVALID_ARG",
+                                       "session_id and service_uuid required",
+                                       false);
+    cJSON *args = cJSON_Parse(input_json);
+    if (!args) return build_err(output, output_size, "INVALID_ARG",
+                                 "bad JSON", false);
+    cJSON *s = cJSON_GetObjectItem(args, "session_id");
+    cJSON *u = cJSON_GetObjectItem(args, "service_uuid");
+    if (!cJSON_IsNumber(s) || !cJSON_IsString(u) || !u->valuestring) {
+        cJSON_Delete(args);
+        return build_err(output, output_size, "INVALID_ARG",
+                          "session_id and service_uuid required", false);
+    }
+    int session_id = (int)s->valuedouble;
+    char svc_uuid[64] = {0};
+    strncpy(svc_uuid, u->valuestring, sizeof(svc_uuid) - 1);
+    cJSON_Delete(args);
+
+    ble_chr_descr_t chrs[16];
+    int n = 0;
+    esp_err_t err = ble_central_list_chars(session_id, svc_uuid, chrs, 16, &n);
+    if (err == ESP_ERR_INVALID_STATE) {
+        return build_err(output, output_size, "INVALID_SESSION",
+                          "session not active", false);
+    }
+    if (err == ESP_ERR_NOT_FOUND) {
+        return build_err(output, output_size, "SERVICE_NOT_FOUND",
+                          "no such service on peer", false);
+    }
+    if (err != ESP_OK) {
+        return build_err(output, output_size, "DISCOVERY_FAILED",
+                          "discovery error", true);
+    }
+    cJSON *arr = cJSON_CreateArray();
+    for (int i = 0; i < n; i++) {
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddStringToObject(o, "uuid", chrs[i].uuid);
+        cJSON_AddNumberToObject(o, "val_handle", chrs[i].val_handle);
+        cJSON *props = cJSON_CreateArray();
+        uint8_t p = chrs[i].properties;
+        if (p & BLE_GATT_CHR_PROP_READ)        cJSON_AddItemToArray(props, cJSON_CreateString("read"));
+        if (p & BLE_GATT_CHR_PROP_WRITE)       cJSON_AddItemToArray(props, cJSON_CreateString("write"));
+        if (p & BLE_GATT_CHR_PROP_WRITE_NO_RSP) cJSON_AddItemToArray(props, cJSON_CreateString("write_no_rsp"));
+        if (p & BLE_GATT_CHR_PROP_NOTIFY)      cJSON_AddItemToArray(props, cJSON_CreateString("notify"));
+        if (p & BLE_GATT_CHR_PROP_INDICATE)    cJSON_AddItemToArray(props, cJSON_CreateString("indicate"));
+        cJSON_AddItemToObject(o, "properties", props);
+        cJSON_AddItemToArray(arr, o);
+    }
+    return build_ok(output, output_size, arr);
+}
+
+/* ── ble_read ──────────────────────────────────────────── */
+
+static esp_err_t tool_ble_read(const char *input_json,
+                                char *output, size_t output_size)
+{
+    if (!input_json) return build_err(output, output_size, "INVALID_ARG",
+                                       "session_id and chr_uuid required",
+                                       false);
+    cJSON *args = cJSON_Parse(input_json);
+    if (!args) return build_err(output, output_size, "INVALID_ARG",
+                                 "bad JSON", false);
+    cJSON *s = cJSON_GetObjectItem(args, "session_id");
+    cJSON *u = cJSON_GetObjectItem(args, "chr_uuid");
+    if (!cJSON_IsNumber(s) || !cJSON_IsString(u) || !u->valuestring) {
+        cJSON_Delete(args);
+        return build_err(output, output_size, "INVALID_ARG",
+                          "session_id and chr_uuid required", false);
+    }
+    int session_id = (int)s->valuedouble;
+    char chr_uuid[64] = {0};
+    strncpy(chr_uuid, u->valuestring, sizeof(chr_uuid) - 1);
+    cJSON_Delete(args);
+
+    uint8_t buf[128];
+    size_t len = 0;
+    esp_err_t err = ble_central_read(session_id, chr_uuid, buf, sizeof(buf), &len);
+    if (err == ESP_ERR_INVALID_STATE) {
+        return build_err(output, output_size, "INVALID_SESSION",
+                          "session not active", false);
+    }
+    if (err == ESP_ERR_NOT_FOUND) {
+        return build_err(output, output_size, "CHAR_NOT_FOUND",
+                          "characteristic not found on peer", false);
+    }
+    if (err == ESP_ERR_TIMEOUT) {
+        return build_err(output, output_size, "READ_TIMEOUT",
+                          "read timed out", true);
+    }
+    if (err != ESP_OK) {
+        return build_err(output, output_size, "ATT_ERROR",
+                          "read failed", false);
+    }
+    char hex[257];
+    hex_encode(buf, len, hex);
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "hex", hex);
+    cJSON_AddNumberToObject(o, "len", (double)len);
+    return build_ok(output, output_size, o);
+}
+
+/* ── ble_write ─────────────────────────────────────────── */
+
+static esp_err_t tool_ble_write(const char *input_json,
+                                 char *output, size_t output_size)
+{
+    if (!input_json) return build_err(output, output_size, "INVALID_ARG",
+                                       "session_id, chr_uuid, hex|text required",
+                                       false);
+    cJSON *args = cJSON_Parse(input_json);
+    if (!args) return build_err(output, output_size, "INVALID_ARG",
+                                 "bad JSON", false);
+    cJSON *s = cJSON_GetObjectItem(args, "session_id");
+    cJSON *u = cJSON_GetObjectItem(args, "chr_uuid");
+    cJSON *h = cJSON_GetObjectItem(args, "hex");
+    cJSON *t = cJSON_GetObjectItem(args, "text");
+    if (!cJSON_IsNumber(s) || !cJSON_IsString(u) || !u->valuestring ||
+        (!cJSON_IsString(h) && !cJSON_IsString(t))) {
+        cJSON_Delete(args);
+        return build_err(output, output_size, "INVALID_ARG",
+                          "session_id, chr_uuid, and one of hex|text required",
+                          false);
+    }
+    int session_id = (int)s->valuedouble;
+    char chr_uuid[64] = {0};
+    strncpy(chr_uuid, u->valuestring, sizeof(chr_uuid) - 1);
+
+    uint8_t buf[256];
+    size_t len = 0;
+    if (cJSON_IsString(h)) {
+        if (hex_decode(h->valuestring, buf, sizeof(buf), &len) != 0) {
+            cJSON_Delete(args);
+            return build_err(output, output_size, "INVALID_ARG",
+                              "bad hex (even-length hex chars only)", false);
+        }
+    } else {
+        const char *txt = t->valuestring;
+        len = strlen(txt);
+        if (len > sizeof(buf)) len = sizeof(buf);
+        memcpy(buf, txt, len);
+    }
+    cJSON_Delete(args);
+
+    esp_err_t err = ble_central_write(session_id, chr_uuid, buf, len);
+    if (err == ESP_ERR_INVALID_STATE) {
+        return build_err(output, output_size, "INVALID_SESSION",
+                          "session not active", false);
+    }
+    if (err == ESP_ERR_NOT_FOUND) {
+        return build_err(output, output_size, "CHAR_NOT_FOUND",
+                          "characteristic not found on peer", false);
+    }
+    if (err == ESP_ERR_TIMEOUT) {
+        return build_err(output, output_size, "WRITE_TIMEOUT",
+                          "write timed out", true);
+    }
+    if (err != ESP_OK) {
+        return build_err(output, output_size, "ATT_ERROR",
+                          "write failed", false);
+    }
+    return build_ok(output, output_size, NULL);
+}
+
+/* ── ble_subscribe ─────────────────────────────────────── */
+
+static esp_err_t tool_ble_subscribe(const char *input_json,
+                                      char *output, size_t output_size)
+{
+    if (!input_json) return build_err(output, output_size, "INVALID_ARG",
+                                       "session_id required", false);
+    cJSON *args = cJSON_Parse(input_json);
+    if (!args) return build_err(output, output_size, "INVALID_ARG",
+                                 "bad JSON", false);
+    cJSON *s = cJSON_GetObjectItem(args, "session_id");
+    cJSON *u = cJSON_GetObjectItem(args, "chr_uuid");
+    if (!cJSON_IsNumber(s)) {
+        cJSON_Delete(args);
+        return build_err(output, output_size, "INVALID_ARG",
+                          "session_id required", false);
+    }
+    int session_id = (int)s->valuedouble;
+    /* If chr_uuid provided → subscribe; if absent → drain pending notifs. */
+    if (cJSON_IsString(u) && u->valuestring && u->valuestring[0]) {
+        char chr_uuid[64] = {0};
+        strncpy(chr_uuid, u->valuestring, sizeof(chr_uuid) - 1);
+        cJSON_Delete(args);
+        esp_err_t err = ble_central_subscribe(session_id, chr_uuid);
+        if (err == ESP_ERR_INVALID_STATE) {
+            return build_err(output, output_size, "INVALID_SESSION",
+                              "session not active", false);
+        }
+        if (err != ESP_OK) {
+            return build_err(output, output_size, "CCCD_NOT_FOUND",
+                              "subscribe failed (CCCD write error)", false);
+        }
+        return build_ok(output, output_size, NULL);
+    } else {
+        cJSON_Delete(args);
+        char drain[768];
+        esp_err_t err = ble_central_drain_notifs(session_id, drain, sizeof(drain));
+        if (err == ESP_ERR_INVALID_STATE) {
+            return build_err(output, output_size, "INVALID_SESSION",
+                              "session not active", false);
+        }
+        if (err != ESP_OK) {
+            return build_err(output, output_size, "DRAIN_FAILED",
+                              "could not drain notifs", true);
+        }
+        cJSON *o = cJSON_Parse(drain);
+        if (!o) o = cJSON_CreateObject();
+        return build_ok(output, output_size, o);
+    }
+}
+
 /* ── Registration ─────────────────────────────────────────── */
 
 void ble_tools_register(void)
@@ -262,5 +554,90 @@ void ble_tools_register(void)
         ESP_LOGW(TAG, "register ble_disconnect failed");
     }
 
-    ESP_LOGI(TAG, "registered: ble_scan, ble_connect, ble_disconnect");
+    mimi_tool_t ls = {
+        .name = "ble_list_services",
+        .description =
+            "List GATT services on a connected BLE peer. Returns array of "
+            "{uuid, handle, end_handle}. Args: session_id (required, from "
+            "ble_connect).",
+        .input_schema_json =
+            "{\"type\":\"object\","
+            "\"properties\":{"
+            "\"session_id\":{\"type\":\"integer\"}},"
+            "\"required\":[\"session_id\"]}",
+        .execute = tool_ble_list_services,
+    };
+    if (tool_registry_register(&ls) != ESP_OK)
+        ESP_LOGW(TAG, "register ble_list_services failed");
+
+    mimi_tool_t lc = {
+        .name = "ble_list_chars",
+        .description =
+            "List characteristics of a GATT service on a connected peer. "
+            "Returns array of {uuid, val_handle, properties[]}. Args: "
+            "session_id, service_uuid (canonical lowercase).",
+        .input_schema_json =
+            "{\"type\":\"object\","
+            "\"properties\":{"
+            "\"session_id\":{\"type\":\"integer\"},"
+            "\"service_uuid\":{\"type\":\"string\"}},"
+            "\"required\":[\"session_id\",\"service_uuid\"]}",
+        .execute = tool_ble_list_chars,
+    };
+    if (tool_registry_register(&lc) != ESP_OK)
+        ESP_LOGW(TAG, "register ble_list_chars failed");
+
+    mimi_tool_t rd = {
+        .name = "ble_read",
+        .description =
+            "Read a GATT characteristic value. Returns {hex, len}. Args: "
+            "session_id, chr_uuid.",
+        .input_schema_json =
+            "{\"type\":\"object\","
+            "\"properties\":{"
+            "\"session_id\":{\"type\":\"integer\"},"
+            "\"chr_uuid\":{\"type\":\"string\"}},"
+            "\"required\":[\"session_id\",\"chr_uuid\"]}",
+        .execute = tool_ble_read,
+    };
+    if (tool_registry_register(&rd) != ESP_OK)
+        ESP_LOGW(TAG, "register ble_read failed");
+
+    mimi_tool_t wr = {
+        .name = "ble_write",
+        .description =
+            "Write a GATT characteristic value. Args: session_id, chr_uuid, "
+            "and exactly one of hex (e.g. \"33010101\") or text "
+            "(\"hello\"). Use hex for binary commands; text for ASCII.",
+        .input_schema_json =
+            "{\"type\":\"object\","
+            "\"properties\":{"
+            "\"session_id\":{\"type\":\"integer\"},"
+            "\"chr_uuid\":{\"type\":\"string\"},"
+            "\"hex\":{\"type\":\"string\"},"
+            "\"text\":{\"type\":\"string\"}},"
+            "\"required\":[\"session_id\",\"chr_uuid\"]}",
+        .execute = tool_ble_write,
+    };
+    if (tool_registry_register(&wr) != ESP_OK)
+        ESP_LOGW(TAG, "register ble_write failed");
+
+    mimi_tool_t sb = {
+        .name = "ble_subscribe",
+        .description =
+            "Subscribe to GATT notifications on a characteristic, or drain "
+            "buffered notifications. With chr_uuid → subscribes. Without "
+            "chr_uuid → returns events queued since last drain.",
+        .input_schema_json =
+            "{\"type\":\"object\","
+            "\"properties\":{"
+            "\"session_id\":{\"type\":\"integer\"},"
+            "\"chr_uuid\":{\"type\":\"string\"}},"
+            "\"required\":[\"session_id\"]}",
+        .execute = tool_ble_subscribe,
+    };
+    if (tool_registry_register(&sb) != ESP_OK)
+        ESP_LOGW(TAG, "register ble_subscribe failed");
+
+    ESP_LOGI(TAG, "registered ble_list_services, ble_list_chars, ble_read, ble_write, ble_subscribe");
 }

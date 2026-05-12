@@ -5,6 +5,7 @@
 #include "host/ble_store.h"
 #include "services/gap/ble_svc_gap.h"
 #include "ble_uuids.h"
+#include "ble_subsys.h"
 
 static const char *TAG = "ble_gap";
 static uint8_t s_own_addr_type;
@@ -75,6 +76,15 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg)
     case BLE_GAP_EVENT_CONNECT:
         ESP_LOGI(TAG, "connect: status=%d conn_handle=%d",
                  event->connect.status, event->connect.conn_handle);
+        if (event->connect.status == 0 && ble_subsys_heap_low()) {
+            ESP_LOGW(TAG, "rejecting connect due to heap-low");
+            ble_gap_terminate(event->connect.conn_handle,
+                              BLE_ERR_REM_USER_CONN_TERM);
+            /* Don't restart adv here — we're already advertising, and a
+             * disconnect from this rejected conn will trigger adv restart
+             * via the DISCONNECT branch. */
+            return 0;
+        }
         if (event->connect.status != 0) {
             ble_gap_start_advertising();
         }

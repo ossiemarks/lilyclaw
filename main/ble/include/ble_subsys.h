@@ -109,6 +109,10 @@ esp_err_t ble_security_list_bonds(ble_bond_info_t *out, int max, int *n);
  * matched. */
 esp_err_t ble_security_delete_bond(const char *addr_str);
 
+/* True while internal heap is under the safety threshold (~30 KB).
+ * BLE rejects new incoming connections in this state. */
+bool ble_subsys_heap_low(void);
+
 #ifdef __cplusplus
 }
 #endif

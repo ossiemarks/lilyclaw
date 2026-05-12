@@ -12,12 +12,38 @@
 #include "host/util/util.h"
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
+#include "esp_heap_caps.h"
 
 #define DEVICE_NAME_PREFIX "LilyClaw"
 
 static const char *TAG = "ble";
 static bool s_ready = false;
 static char s_device_name[16];
+
+static volatile bool s_heap_low = false;
+
+bool ble_subsys_heap_low(void)
+{
+    return s_heap_low;
+}
+
+static void heap_monitor_task(void *arg)
+{
+    /* Poll internal heap once per second. Transitions trigger a status
+     * notify so any subscribed BLE client (and Telegram, if hooked up)
+     * sees the pressure event in real time. */
+    while (1) {
+        size_t free_internal = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+        bool low = free_internal < (30 * 1024);
+        if (low != s_heap_low) {
+            s_heap_low = low;
+            ESP_LOGW(TAG, "internal heap %s (%u bytes free)",
+                     low ? "LOW" : "OK", (unsigned)free_internal);
+            ble_status_notify(low ? "heap_low" : "heap_ok");
+        }
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+}
 
 /* Forward declarations from peer files in this component; resolved at link
  * time. Each is implemented in a later task. */
@@ -107,6 +133,7 @@ esp_err_t ble_subsys_init(void)
 
     nimble_port_freertos_init(nimble_host_task);
     xTaskCreate(status_heartbeat_task, "ble_hb", 2560, NULL, 1, NULL);
+    xTaskCreate(heap_monitor_task, "ble_heap_mon", 2560, NULL, 1, NULL);
     ESP_LOGI(TAG, "ble_subsys_init: NimBLE host launched");
     return ESP_OK;
 }

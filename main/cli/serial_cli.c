@@ -9,7 +9,9 @@
 #include "tools/tool_web_search.h"
 #include "portal/captive_portal.h"
 #include "ota/ota_manager.h"
+#include "csi.h"
 
+#include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
 #include "esp_log.h"
@@ -456,6 +458,75 @@ int serial_cli_run_to_buf(const char *cmdline, char *out_buf, size_t out_sz)
     return cmd_rc;
 }
 
+/* --- CSI commands ---------------------------------------------------- */
+static int cmd_csi_mode(int argc, char **argv)
+{
+    if (argc != 2) {
+        printf("usage: csi_mode <off|motion|presence|stream>\n");
+        return 1;
+    }
+    csi_mode_t m;
+    if (!strcmp(argv[1], "off"))           m = CSI_MODE_OFF;
+    else if (!strcmp(argv[1], "motion"))   m = CSI_MODE_MOTION;
+    else if (!strcmp(argv[1], "presence")) m = CSI_MODE_PRESENCE;
+    else if (!strcmp(argv[1], "stream"))   m = CSI_MODE_STREAM;
+    else { printf("bad mode: %s\n", argv[1]); return 1; }
+    if (csi_set_mode(m) != ESP_OK) { printf("set failed\n"); return 1; }
+    printf("CSI mode: %s\n", csi_mode_name(m));
+    return 0;
+}
+static const esp_console_cmd_t cmd_csi_mode_def = {
+    .command = "csi_mode",
+    .help = "Set CSI mode: off|motion|presence|stream",
+    .func = cmd_csi_mode,
+};
+
+static int cmd_csi_threshold(int argc, char **argv)
+{
+    if (argc != 2) { printf("usage: csi_threshold <1.5..10.0>\n"); return 1; }
+    float v = strtof(argv[1], NULL);
+    if (csi_set_threshold(v) != ESP_OK) { printf("out of range\n"); return 1; }
+    printf("CSI threshold: %.2f\n", (double)v);
+    return 0;
+}
+static const esp_console_cmd_t cmd_csi_thresh_def = {
+    .command = "csi_threshold",
+    .help = "Set motion/presence threshold multiplier (1.5..10.0)",
+    .func = cmd_csi_threshold,
+};
+
+static int cmd_csi_stream_dest(int argc, char **argv)
+{
+    if (argc != 3) { printf("usage: csi_stream_dest <ip> <port>\n"); return 1; }
+    int port_i = atoi(argv[2]);
+    if (port_i <= 0 || port_i > 65535) { printf("bad port\n"); return 1; }
+    if (csi_set_stream_dest(argv[1], (uint16_t)port_i) != ESP_OK) {
+        printf("bad ip/port\n");
+        return 1;
+    }
+    printf("CSI stream dest: %s:%d\n", argv[1], port_i);
+    return 0;
+}
+static const esp_console_cmd_t cmd_csi_dest_def = {
+    .command = "csi_stream_dest",
+    .help = "Set UDP destination for CSI stream: csi_stream_dest <ip> <port>",
+    .func = cmd_csi_stream_dest,
+};
+
+static int cmd_csi_status(int argc, char **argv)
+{
+    (void)argc; (void)argv;
+    char json[512];
+    csi_status_json(json, sizeof(json));
+    printf("%s\n", json);
+    return 0;
+}
+static const esp_console_cmd_t cmd_csi_status_def = {
+    .command = "csi_status",
+    .help = "Show CSI subsystem status JSON",
+    .func = cmd_csi_status,
+};
+
 esp_err_t serial_cli_init(void)
 {
     esp_console_repl_t *repl = NULL;
@@ -679,6 +750,12 @@ esp_err_t serial_cli_init(void)
 
     /* ble_restart */
     esp_console_cmd_register(&s_ble_restart_cmd);
+
+    /* CSI commands */
+    esp_console_cmd_register(&cmd_csi_mode_def);
+    esp_console_cmd_register(&cmd_csi_thresh_def);
+    esp_console_cmd_register(&cmd_csi_dest_def);
+    esp_console_cmd_register(&cmd_csi_status_def);
 
     /* Start REPL */
     ESP_ERROR_CHECK(esp_console_start_repl(repl));

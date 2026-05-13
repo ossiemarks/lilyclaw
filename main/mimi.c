@@ -24,6 +24,7 @@
 #include "cli/serial_cli.h"
 #include "proxy/http_proxy.h"
 #include "tools/tool_registry.h"
+#include "csi/csi.h"
 #include "scheduler/task_scheduler.h"
 #include "portal/captive_portal.h"
 #include "ota/ota_manager.h"
@@ -165,6 +166,13 @@ void app_main(void)
         extern void ble_tools_register(void);
         ble_tools_register();
     }
+
+    /* CSI subsystem - reads persisted mode from NVS and starts worker. */
+    esp_err_t csi_err = csi_init();
+    if (csi_err != ESP_OK) {
+        ESP_LOGW(TAG, "csi_init failed: %d (continuing)", csi_err);
+    }
+
     ESP_ERROR_CHECK(task_scheduler_init());
     ESP_ERROR_CHECK(agent_loop_init());
 

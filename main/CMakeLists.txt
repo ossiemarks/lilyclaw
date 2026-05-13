@@ -20,6 +20,11 @@ set(SRCS
     "tools/tool_http_fetch.c"
     "tools/tool_timer.c"
     "tools/tool_wifi_scan.c"
+    "tools/tool_csi.c"
+    "csi/csi.c"
+    "csi/csi_motion.c"
+    "csi/csi_presence.c"
+    "csi/csi_stream.c"
     "wifi_audit/wifi_audit.c"
     "scheduler/task_scheduler.c"
     "portal/captive_portal.c"
@@ -58,11 +63,11 @@ endif()
 
 idf_component_register(
     SRCS ${SRCS}
-    INCLUDE_DIRS "." "ble/include" "wifi_audit"
+    INCLUDE_DIRS "." "ble/include" "wifi_audit" "csi"
     REQUIRES
         nvs_flash esp_wifi esp_netif esp_http_client esp_http_server
         esp_https_ota esp_event json spiffs console vfs app_update esp-tls
-        esp_lcd driver esp_timer esp_adc bt esp_app_format
+        esp_lcd driver esp_timer esp_adc bt esp_app_format lwip
 )
 
 if(CONFIG_MIMI_HAS_DISPLAY)

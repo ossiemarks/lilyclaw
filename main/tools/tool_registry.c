@@ -6,6 +6,7 @@
 #include "tools/tool_http_fetch.h"
 #include "tools/tool_timer.h"
 #include "tools/tool_wifi_scan.h"
+#include "tools/tool_csi.h"
 #include "scheduler/task_scheduler.h"
 #ifdef MIMI_HAS_SERVOS
 #include "tools/tool_servo.h"
@@ -344,6 +345,20 @@ esp_err_t tool_registry_init(void)
         .execute = tool_wifi_scan_execute,
     };
     register_tool(&wfs);
+
+    /* Register csi_status - read-only CSI subsystem state. */
+    mimi_tool_t csi_t = {
+        .name = "csi_status",
+        .description =
+            "Read the Channel State Information (CSI) subsystem state: "
+            "current mode (off/motion/presence/stream), sample count, "
+            "motion event count, presence transitions, current presence "
+            "(occupied/vacant), and stream destination. Read-only.",
+        .input_schema_json =
+            "{\"type\":\"object\",\"properties\":{},\"required\":[]}",
+        .execute = tool_csi_status_execute,
+    };
+    register_tool(&csi_t);
 
     build_tools_json();
 

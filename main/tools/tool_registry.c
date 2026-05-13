@@ -5,6 +5,7 @@
 #include "tools/tool_ota.h"
 #include "tools/tool_http_fetch.h"
 #include "tools/tool_timer.h"
+#include "tools/tool_wifi_scan.h"
 #include "scheduler/task_scheduler.h"
 #ifdef MIMI_HAS_SERVOS
 #include "tools/tool_servo.h"
@@ -323,6 +324,26 @@ esp_err_t tool_registry_init(void)
         .execute = tool_schedule_remove_execute,
     };
     register_tool(&sr);
+
+    /* Register wifi_scan — read-only nearby AP discovery (defensive). */
+    mimi_tool_t wfs = {
+        .name = "wifi_scan",
+        .description =
+            "Scan for nearby Wi-Fi access points. Returns SSID, BSSID, RSSI, "
+            "channel, and authentication mode for each. Use to map signal "
+            "coverage (walk around and call this repeatedly), to find rogue "
+            "APs, or to see channel congestion. Args: ssid_filter (optional "
+            "substring), max_results (optional, 1-30, default 20).",
+        .input_schema_json =
+            "{\"type\":\"object\","
+            "\"properties\":{"
+            "\"ssid_filter\":{\"type\":\"string\","
+            "\"description\":\"Only return APs whose SSID contains this\"},"
+            "\"max_results\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":30}},"
+            "\"required\":[]}",
+        .execute = tool_wifi_scan_execute,
+    };
+    register_tool(&wfs);
 
     build_tools_json();
 

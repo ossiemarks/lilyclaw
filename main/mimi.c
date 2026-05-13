@@ -27,6 +27,7 @@
 #include "scheduler/task_scheduler.h"
 #include "portal/captive_portal.h"
 #include "ota/ota_manager.h"
+#include "wifi_audit.h"
 #ifdef MIMI_HAS_DISPLAY
 #include "display/display_hal.h"
 #include "display/display_ui.h"
@@ -201,6 +202,9 @@ void app_main(void)
                 ESP_ERROR_CHECK(agent_loop_start());
                 ESP_ERROR_CHECK(task_scheduler_start());
                 ESP_ERROR_CHECK(ws_server_start());
+
+                /* Defensive Wi-Fi monitor — read-only deauth IDS + rogue-AP scan */
+                wifi_audit_start();
 
                 /* Outbound dispatch task */
                 xTaskCreatePinnedToCore(

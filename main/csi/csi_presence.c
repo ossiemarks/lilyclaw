@@ -19,6 +19,7 @@ typedef struct {
     int   widx;
     int   wcount;
     float baseline_var;
+    float baseline_mean;
     int   baseline_samples;
     double bsum;
     double bsum_sq;
@@ -29,6 +30,14 @@ typedef struct {
 } pstate_t;
 
 static pstate_t pst = {0};
+
+static float ps_window_mean(void)
+{
+    if (pst.wcount == 0) return 0;
+    double sum = 0;
+    for (int i = 0; i < pst.wcount; i++) sum += pst.energies[i];
+    return (float)(sum / pst.wcount);
+}
 
 static float ps_energy(const int8_t *d, int len)
 {
@@ -72,14 +81,24 @@ void csi_presence_process(const csi_sample_t *s)
             double var = (pst.bsum_sq / PBASELINE) - mean * mean;
             if (var < 1.0) var = 1.0;
             pst.baseline_var = (float)var;
-            ESP_LOGI(TAG, "presence baseline: var=%.2f", (double)pst.baseline_var);
+            pst.baseline_mean = (float)mean;
+            ESP_LOGI(TAG, "presence baseline: mean=%.0f var=%.2f",
+                     (double)pst.baseline_mean, (double)pst.baseline_var);
         }
         return;
     }
 
-    float cur = ps_window_var();
-    float thresh = pst.baseline_var * csi_get_threshold();
-    bool active = cur > thresh;
+    float cur_var = ps_window_var();
+    float cur_mean = ps_window_mean();
+    float var_thresh = pst.baseline_var * csi_get_threshold();
+    /* A stationary body alters the signal floor: a still human reflects/
+     * absorbs RF differently than empty space, so the window mean drifts
+     * 5-20% from baseline. Variance alone misses this because the human
+     * is still — no high-freq fluctuation. Combining both catches moving
+     * AND still presence. */
+    float mean_drift = fabsf(cur_mean - pst.baseline_mean);
+    float mean_drift_thresh = pst.baseline_mean * 0.08f;  /* 8% mean shift */
+    bool active = (cur_var > var_thresh) || (mean_drift > mean_drift_thresh);
 
     if (active) {
         if (pst.active_streak < INT32_MAX) pst.active_streak++;

@@ -31,10 +31,16 @@ static void heap_monitor_task(void *arg)
 {
     /* Poll internal heap once per second. Transitions trigger a status
      * notify so any subscribed BLE client (and Telegram, if hooked up)
-     * sees the pressure event in real time. */
+     * sees the pressure event in real time.
+     *
+     * Threshold is 16 KB free: a new BLE connection needs ~6-8 KB, so this
+     * leaves headroom for one inbound conn plus normal NimBLE host churn.
+     * Previous 30 KB was too conservative — with CSI + wifi_audit both on,
+     * baseline free internal heap sits ~20-30 KB even when idle, which kept
+     * the gate permanently engaged and rejected every legitimate connect. */
     while (1) {
         size_t free_internal = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
-        bool low = free_internal < (30 * 1024);
+        bool low = free_internal < (16 * 1024);
         if (low != s_heap_low) {
             s_heap_low = low;
             ESP_LOGW(TAG, "internal heap %s (%u bytes free)",

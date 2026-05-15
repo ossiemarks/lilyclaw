@@ -13,6 +13,10 @@ CONFIG_ESP_WIFI_SLP_IRAM_OPT=n
 # pin it explicitly so a future menuconfig save can't silently re-enable.
 CONFIG_LWIP_IRAM_OPTIMIZATION=n
 
+# Wi-Fi CSI (Channel State Information) — required by main/csi subsystem
+# Without this, esp_wifi_set_csi_config()/set_csi() return -1.
+CONFIG_ESP_WIFI_CSI_ENABLED=y
+
 # NimBLE host (added v1.5.0)
 CONFIG_BT_ENABLED=y
 CONFIG_BT_NIMBLE_ENABLED=y

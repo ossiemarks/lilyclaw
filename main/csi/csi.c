@@ -6,6 +6,7 @@
 #include "esp_wifi_types.h"
 #include "esp_timer.h"
 #include "nvs.h"
+#include "wifi_audit/wifi_audit.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
@@ -105,12 +106,32 @@ static void save_mode(void)
     nvs_close(h);
 }
 
+/* True only when we (csi) actively suspended wifi_audit. Prevents starting
+ * the audit before Wi-Fi has associated (which would put the radio in
+ * promiscuous mode and stop the STA from completing association — observed
+ * symptom: 'Coexist: Wi-Fi connect fail, apply reconnect coex policy'). */
+static bool s_audit_suspended_by_csi = false;
+
 static void apply_mode(void)
 {
     if (s_mode == CSI_MODE_OFF) {
         esp_wifi_set_csi(false);
+        if (s_audit_suspended_by_csi) {
+            wifi_audit_start();
+            s_audit_suspended_by_csi = false;
+        }
         ESP_LOGI(TAG, "CSI off");
         return;
+    }
+    /* CSI and wifi_audit both want the radio rx path. wifi_audit puts the
+     * radio in promiscuous mode with a mgmt-frame filter, which starves
+     * the CSI rx callback (observed empirically: samples freeze after
+     * the first burst, no further packets reach csi_rx_cb). Stop the
+     * audit while CSI is active; csi_mode off re-arms it (but only if WE
+     * were the one who stopped it). */
+    if (!s_audit_suspended_by_csi) {
+        wifi_audit_stop();
+        s_audit_suspended_by_csi = true;
     }
     if (s_mode == CSI_MODE_STREAM) {
         csi_stream_init(s_dest_ip, s_dest_port);
@@ -130,7 +151,7 @@ static void apply_mode(void)
     if (err != ESP_OK) ESP_LOGW(TAG, "set_csi_rx_cb: %d", err);
     err = esp_wifi_set_csi(true);
     if (err != ESP_OK) ESP_LOGW(TAG, "set_csi(true): %d", err);
-    ESP_LOGI(TAG, "CSI mode = %s", csi_mode_name(s_mode));
+    ESP_LOGI(TAG, "CSI mode = %s (wifi_audit suspended)", csi_mode_name(s_mode));
 }
 
 esp_err_t csi_init(void)

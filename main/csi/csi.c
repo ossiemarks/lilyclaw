@@ -5,6 +5,8 @@
 #include "esp_wifi.h"
 #include "esp_wifi_types.h"
 #include "esp_timer.h"
+#include "esp_event.h"
+#include "esp_netif.h"
 #include "nvs.h"
 #include "wifi_audit/wifi_audit.h"
 #include "freertos/FreeRTOS.h"
@@ -112,10 +114,18 @@ static void save_mode(void)
  * symptom: 'Coexist: Wi-Fi connect fail, apply reconnect coex policy'). */
 static bool s_audit_suspended_by_csi = false;
 
+/* True once IP_EVENT_STA_GOT_IP has fired (or csi_init detected the STA
+ * is already associated). Until then esp_wifi_set_csi() returns
+ * ESP_ERR_WIFI_NOT_STARTED (0x3002) and CSI silently never captures.
+ * apply_mode() defers the radio config when this is false; the got_ip
+ * handler re-runs apply_mode() so CSI auto-starts at cold boot and
+ * re-arms after disconnect/reconnect. */
+static bool s_wifi_ready = false;
+
 static void apply_mode(void)
 {
     if (s_mode == CSI_MODE_OFF) {
-        esp_wifi_set_csi(false);
+        if (s_wifi_ready) esp_wifi_set_csi(false);
         if (s_audit_suspended_by_csi) {
             wifi_audit_start();
             s_audit_suspended_by_csi = false;
@@ -136,6 +146,12 @@ static void apply_mode(void)
     if (s_mode == CSI_MODE_STREAM) {
         csi_stream_init(s_dest_ip, s_dest_port);
     }
+    if (!s_wifi_ready) {
+        /* Radio not started yet; the got_ip handler will re-fire us. */
+        ESP_LOGI(TAG, "CSI mode = %s (deferred until WiFi up)",
+                 csi_mode_name(s_mode));
+        return;
+    }
     wifi_csi_config_t cfg = {
         .lltf_en = true,
         .htltf_en = true,
@@ -154,6 +170,18 @@ static void apply_mode(void)
     ESP_LOGI(TAG, "CSI mode = %s (wifi_audit suspended)", csi_mode_name(s_mode));
 }
 
+static void csi_on_got_ip(void *arg, esp_event_base_t base,
+                          int32_t event_id, void *event_data)
+{
+    (void)arg; (void)base; (void)event_id; (void)event_data;
+    s_wifi_ready = true;
+    if (s_mode != CSI_MODE_OFF) {
+        ESP_LOGI(TAG, "STA got IP; (re-)applying CSI mode %s",
+                 csi_mode_name(s_mode));
+        apply_mode();
+    }
+}
+
 esp_err_t csi_init(void)
 {
     if (s_queue) return ESP_OK;
@@ -166,6 +194,13 @@ esp_err_t csi_init(void)
         s_queue = NULL;
         return ESP_ERR_NO_MEM;
     }
+    /* Handle the case where csi_init is called after WiFi is already up. */
+    wifi_ap_record_t ap;
+    if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) s_wifi_ready = true;
+    /* Register got_ip handler so we (re-)apply CSI on each association.
+     * Safe to register before WiFi is started. */
+    esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
+                                        csi_on_got_ip, NULL, NULL);
     apply_mode();
     return ESP_OK;
 }

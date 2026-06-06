@@ -211,8 +211,16 @@ void app_main(void)
                 ESP_ERROR_CHECK(task_scheduler_start());
                 ESP_ERROR_CHECK(ws_server_start());
 
-                /* Defensive Wi-Fi monitor — read-only deauth IDS + rogue-AP scan */
-                wifi_audit_start();
+                /* Defensive Wi-Fi monitor — read-only deauth IDS + rogue-AP scan.
+                 * Skip when CSI owns the radio: wifi_audit's promiscuous mode
+                 * starves the CSI rx callback. If the user disables CSI later
+                 * via the CLI, csi.c's apply_mode(OFF) re-starts wifi_audit. */
+                if (csi_get_mode() == CSI_MODE_OFF) {
+                    wifi_audit_start();
+                } else {
+                    ESP_LOGI(TAG, "wifi_audit skipped: CSI active (mode=%s)",
+                             csi_mode_name(csi_get_mode()));
+                }
 
                 /* Outbound dispatch task */
                 xTaskCreatePinnedToCore(

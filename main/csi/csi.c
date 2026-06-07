@@ -188,7 +188,7 @@ esp_err_t csi_init(void)
     load_persisted();
     s_queue = xQueueCreate(CSI_QUEUE_LEN, sizeof(csi_sample_t));
     if (!s_queue) return ESP_ERR_NO_MEM;
-    BaseType_t ok = xTaskCreate(csi_worker, "csi_worker", 4096, NULL, 5, NULL);
+    BaseType_t ok = xTaskCreate(csi_worker, "csi_worker", 8192, NULL, 5, NULL);
     if (ok != pdPASS) {
         vQueueDelete(s_queue);
         s_queue = NULL;

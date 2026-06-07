@@ -360,6 +360,30 @@ esp_err_t tool_registry_init(void)
     };
     register_tool(&csi_t);
 
+    /* Register csi_config - mutating CSI configuration tool. */
+    mimi_tool_t csi_cfg = {
+        .name = "csi_config",
+        .description =
+            "Configure the Channel State Information (CSI) subsystem. "
+            "All parameters are optional; supply only what you want to "
+            "change. Returns the applied changes plus the full csi_status. "
+            "'mode' selects the radio's CSI role: off disables capture; "
+            "motion/presence enable on-device detection (lower threshold "
+            "= more sensitive); stream sends raw CSI frames over UDP to "
+            "stream_dest for an external collector. 'threshold' is the "
+            "variance multiplier used by motion/presence (default 3.0, "
+            "valid 1.5..10.0). 'stream_dest' is 'ipv4:port' for mode=stream.",
+        .input_schema_json =
+            "{\"type\":\"object\","
+            "\"properties\":{"
+            "\"mode\":{\"type\":\"string\",\"enum\":[\"off\",\"motion\",\"presence\",\"stream\"]},"
+            "\"threshold\":{\"type\":\"number\",\"minimum\":1.5,\"maximum\":10.0},"
+            "\"stream_dest\":{\"type\":\"string\",\"description\":\"ipv4:port, e.g. 192.168.40.15:5005\"}"
+            "},\"required\":[]}",
+        .execute = tool_csi_config_execute,
+    };
+    register_tool(&csi_cfg);
+
     build_tools_json();
 
     ESP_LOGI(TAG, "Tool registry initialized");

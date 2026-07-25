@@ -41,12 +41,18 @@ set(SRCS
 # v1.2 : ecran T-Display S3 + boutons + deep sleep
 if(CONFIG_MIMI_HAS_DISPLAY)
     list(APPEND SRCS
-        "display/display_hal.c"
         "display/display_ui.c"
         "input/button_handler.c"
         "power/sleep_manager.c"
         "power/battery_monitor.c"
     )
+    # Un seul HAL est compile : les deux exposent display_hal.h a l'identique,
+    # display_ui.c ignore donc totalement le type de bus.
+    if(CONFIG_MIMI_BOARD_WAVESHARE_LCD128)
+        list(APPEND SRCS "display/display_hal_spi.c")   # GC9A01 rond, SPI
+    else()
+        list(APPEND SRCS "display/display_hal_i80.c")   # ST7789, Intel 8080
+    endif()
 endif()
 
 # v1.3 : HC-SR04 + 4 servos + animations corporelles

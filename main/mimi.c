@@ -49,6 +49,21 @@
 
 static const char *TAG = "mimi";
 
+/* Demarre un service reseau optionnel : journalise l'echec avec l'etat du tas
+ * plutot que d'interrompre le demarrage. La pile de chaque tache vient de la
+ * RAM interne, ressource nettement plus disputee sur une carte a 2 Mo de
+ * PSRAM que sur les 8 Mo de la T-Display S3. */
+#define START_SERVICE(fn)                                                          \
+    do {                                                                           \
+        esp_err_t _err = (fn)();                                                   \
+        if (_err != ESP_OK) {                                                      \
+            ESP_LOGE(TAG, #fn " a echoue: %s (interne libre=%u, plus grand bloc=%u)", \
+                     esp_err_to_name(_err),                                        \
+                     (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),       \
+                     (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)); \
+        }                                                                          \
+    } while (0)
+
 static esp_err_t init_nvs(void)
 {
     esp_err_t ret = nvs_flash_init();
@@ -215,11 +230,18 @@ void app_main(void)
                 display_ui_set_status(true, wifi_manager_get_ip());
 #endif
 
-                /* Start network-dependent services */
-                ESP_ERROR_CHECK(telegram_bot_start());
-                ESP_ERROR_CHECK(agent_loop_start());
-                ESP_ERROR_CHECK(task_scheduler_start());
-                ESP_ERROR_CHECK(ws_server_start());
+                /* Start network-dependent services.
+                 *
+                 * Chaque demarrage cree une tache dont la pile vient de la RAM
+                 * interne. Sur une carte a faible PSRAM (Waveshare LCD-1.28 :
+                 * 2 Mo contre 8 Mo sur la T-Display S3) l'un d'eux peut echouer.
+                 * On journalise l'echec avec l'etat du tas plutot que d'appeler
+                 * ESP_ERROR_CHECK : un service reseau optionnel ne doit pas
+                 * mettre la carte en boucle de redemarrage. */
+                START_SERVICE(telegram_bot_start);
+                START_SERVICE(agent_loop_start);
+                START_SERVICE(task_scheduler_start);
+                START_SERVICE(ws_server_start);
 
                 /* Defensive Wi-Fi monitor — read-only deauth IDS + rogue-AP scan.
                  * Skip when CSI owns the radio: wifi_audit's promiscuous mode

@@ -1,0 +1,46 @@
+# Waveshare ESP32-S3-LCD-1.28
+#
+# A utiliser en plus de sdkconfig.defaults, EN REMPLACEMENT de
+# sdkconfig.defaults.esp32s3 (qui vise la LilyGo T-Display S3) :
+#
+#   idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.waveshare_lcd128" build
+#
+# Caracteristiques relevees sur la carte : ESP32-S3 rev v0.2, PSRAM quad 2 Mo
+# embarquee (AP_3v3), flash quad 16 Mo, pont USB-serie CH343P.
+
+CONFIG_IDF_TARGET="esp32s3"
+
+CONFIG_MIMI_BOARD_WAVESHARE_LCD128=y
+CONFIG_MIMI_HAS_DISPLAY=y
+
+# La carte n'a ni HC-SR04, ni servos, ni radar mmWave.
+CONFIG_MIMI_HAS_SERVOS=n
+CONFIG_MIMI_HAS_MMWAVE=n
+
+# Flash 16 Mo. DIO est le choix prudent : QIO 120 MHz n'a pas ete valide ici.
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_ESPTOOLPY_FLASHMODE_DIO=y
+CONFIG_ESPTOOLPY_FLASHFREQ_80M=y
+
+# PSRAM QUAD, pas octale : c'est la difference majeure avec la T-Display S3.
+# CONFIG_SPIRAM_MODE_OCT sur cette carte empeche l'initialisation de la PSRAM.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_QUAD=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_MEMTEST=n
+
+# Console sur UART : cette carte passe par un pont CH343P et n'expose pas
+# l'USB-serial-JTAG natif de l'ESP32-S3.
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=n
+
+# --- Repartition memoire ---
+# La contrainte ici n'est pas la PSRAM (1,9 Mo restent libres) mais la RAM
+# INTERNE : avec les reglages de la T-Display S3, il n'en restait que ~18 Ko
+# une fois le Wi-Fi et le BLE demarres, insuffisant pour les piles de 12 Ko
+# des taches Telegram et agent. On repousse donc vers la PSRAM tout ce qui
+# n'a pas besoin d'etre interne.
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+CONFIG_SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=512
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y

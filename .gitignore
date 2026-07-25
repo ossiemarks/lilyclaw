@@ -41,3 +41,11 @@ nanobot/
 # OS
 .DS_Store
 Thumbs.db
+
+# Configs et repertoires de build generes par carte
+/sdkconfig.waveshare
+/sdkconfig.tdisplay
+/sdkconfig.td_off
+/build_waveshare/
+/build_tdisplay/
+/build_td_off/

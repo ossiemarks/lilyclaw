@@ -534,11 +534,18 @@ esp_err_t serial_cli_init(void)
     repl_config.prompt = "mimi> ";
     repl_config.max_cmdline_length = 256;
 
-    /* USB Serial JTAG */
+    /* Le backend du REPL suit le choix de console fait dans menuconfig.
+     * La T-Display S3 se branche sur l'USB natif de l'ESP32-S3, alors que la
+     * Waveshare LCD-1.28 passe par un pont CH343P : elle n'a donc pas
+     * d'USB-serial-JTAG et doit utiliser l'UART. */
+#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
     esp_console_dev_usb_serial_jtag_config_t hw_config =
         ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
-
     ESP_ERROR_CHECK(esp_console_new_repl_usb_serial_jtag(&hw_config, &repl_config, &repl));
+#else
+    esp_console_dev_uart_config_t hw_config = ESP_CONSOLE_DEV_UART_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_console_new_repl_uart(&hw_config, &repl_config, &repl));
+#endif
 
     /* Register commands */
     esp_console_register_help_command();

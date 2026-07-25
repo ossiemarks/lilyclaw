@@ -23,6 +23,13 @@ typedef struct {
 static btn_state_t s_btn_left  = { .gpio = MIMI_BTN_LEFT };
 static btn_state_t s_btn_right = { .gpio = MIMI_BTN_RIGHT };
 
+/* Une carte peut ne pas exposer les deux boutons : la Waveshare LCD-1.28 n'a
+ * que Boot. Un GPIO negatif signale un bouton absent. */
+static inline bool btn_present(const btn_state_t *btn)
+{
+    return btn->gpio >= 0;
+}
+
 static bool read_btn(btn_state_t *btn)
 {
     return gpio_get_level(btn->gpio) == 0;  /* active low */
@@ -92,17 +99,36 @@ static void button_task(void *arg)
     ESP_LOGI(TAG, "Button handler started");
 
     while (1) {
-        update_btn(&s_btn_left, handle_short_press_left, handle_long_press_left);
-        update_btn(&s_btn_right, handle_short_press_right, handle_long_press_right);
+        if (btn_present(&s_btn_left)) {
+            update_btn(&s_btn_left, handle_short_press_left, handle_long_press_left);
+        }
+        if (btn_present(&s_btn_right)) {
+            update_btn(&s_btn_right, handle_short_press_right, handle_long_press_right);
+        }
         vTaskDelay(pdMS_TO_TICKS(20));  /* polling a 50Hz */
     }
 }
 
 esp_err_t button_handler_init(void)
 {
-    /* Config GPIO en input avec pullup */
+    /* Config GPIO en input avec pullup. Le masque n'est construit qu'a partir
+     * des boutons reellement presents : decaler de -1 serait un comportement
+     * indefini. */
+    uint64_t pin_mask = 0;
+    if (btn_present(&s_btn_left)) {
+        pin_mask |= 1ULL << s_btn_left.gpio;
+    }
+    if (btn_present(&s_btn_right)) {
+        pin_mask |= 1ULL << s_btn_right.gpio;
+    }
+
+    if (pin_mask == 0) {
+        ESP_LOGW(TAG, "Aucun bouton sur cette carte, handler non demarre");
+        return ESP_OK;
+    }
+
     gpio_config_t io_cfg = {
-        .pin_bit_mask = (1ULL << MIMI_BTN_LEFT) | (1ULL << MIMI_BTN_RIGHT),
+        .pin_bit_mask = pin_mask,
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_ENABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -115,6 +141,8 @@ esp_err_t button_handler_init(void)
         MIMI_BTN_STACK, NULL,
         MIMI_BTN_PRIO, NULL, MIMI_BTN_CORE);
 
-    ESP_LOGI(TAG, "Buttons initialized (GPIO%d, GPIO%d)", MIMI_BTN_LEFT, MIMI_BTN_RIGHT);
+    ESP_LOGI(TAG, "Buttons initialized (gauche=GPIO%d, droite=%s)",
+             MIMI_BTN_LEFT,
+             btn_present(&s_btn_right) ? "GPIO14" : "absent");
     return ESP_OK;
 }

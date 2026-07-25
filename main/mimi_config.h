@@ -103,24 +103,16 @@
 #define MIMI_PORTAL_HTTP_PORT    80
 #define MIMI_PORTAL_DNS_STACK    (4 * 1024)
 
-/* Display T-Display S3 (ST7789V, Intel 8080 parallel 8-bit) */
-#define MIMI_DISP_WIDTH          320
-#define MIMI_DISP_HEIGHT         170
-#define MIMI_DISP_PIN_CS         6
-#define MIMI_DISP_PIN_DC         7
-#define MIMI_DISP_PIN_RST        5
-#define MIMI_DISP_PIN_WR         8
-#define MIMI_DISP_PIN_RD         9
-#define MIMI_DISP_PIN_BL         38
-#define MIMI_DISP_PIN_POWER      15
-#define MIMI_DISP_PIN_D0         39
-#define MIMI_DISP_PIN_D1         40
-#define MIMI_DISP_PIN_D2         41
-#define MIMI_DISP_PIN_D3         42
-#define MIMI_DISP_PIN_D4         45
-#define MIMI_DISP_PIN_D5         46
-#define MIMI_DISP_PIN_D6         47
-#define MIMI_DISP_PIN_D7         48
+/* Display : geometrie, brochage, boutons, batterie et broche de reveil
+ * proviennent de la carte selectionnee dans menuconfig. Les deux cartes
+ * supportees n'ont ni le meme ecran, ni le meme bus, ni le meme brochage. */
+#if defined(CONFIG_MIMI_BOARD_WAVESHARE_LCD128)
+#include "boards/board_waveshare_lcd128.h"
+#else
+#include "boards/board_tdisplay_s3.h"
+#endif
+
+/* Reglages d'affichage independants de la carte */
 #define MIMI_DISP_STACK          (8 * 1024)
 #define MIMI_DISP_PRIO           4
 #define MIMI_DISP_CORE           0
@@ -160,19 +152,14 @@
 #define MIMI_US_MID_CM           150   /* seuil "approche" — mouvement moyen */
 #define MIMI_US_DETECT_CM        300   /* seuil "detection" — grands mouvements */
 
-/* Boutons */
-#define MIMI_BTN_LEFT            0    /* GPIO0 - Boot */
-#define MIMI_BTN_RIGHT           14   /* GPIO14 - User */
+/* Boutons (brochage dans l'en-tete de carte) */
 #define MIMI_BTN_LONG_MS         2000
 #define MIMI_BTN_DEBOUNCE_MS     50
 #define MIMI_BTN_STACK           (3 * 1024)
 #define MIMI_BTN_PRIO            5
 #define MIMI_BTN_CORE            0
 
-/* Batterie (T-Display S3 : ADC sur GPIO4, diviseur 1:2) */
-#define MIMI_BATT_ADC_PIN        4     /* GPIO4 = ADC1_CH3 sur ESP32-S3 */
-#define MIMI_BATT_ADC_CHANNEL    ADC_CHANNEL_3
-#define MIMI_BATT_DIVIDER_RATIO  2.0f  /* facteur du pont diviseur */
+/* Batterie (broche ADC et rapport du diviseur dans l'en-tete de carte) */
 #define MIMI_BATT_FULL_MV        4200  /* tension pleine charge (mV) */
 #define MIMI_BATT_EMPTY_MV       3300  /* tension batterie vide (mV) - protege contre la decharge profonde */
 #define MIMI_BATT_CRITICAL_MV    3100  /* seuil critique - declenche la mise en veille */
@@ -181,9 +168,8 @@
 #define MIMI_BATT_POLL_MS        2000  /* lecture ADC toutes les 2s */
 #define MIMI_BATT_AVG_SAMPLES    8     /* moyenne glissante */
 
-/* Deep Sleep */
+/* Deep Sleep (broche de reveil dans l'en-tete de carte) */
 #define MIMI_SLEEP_TIMEOUT_MS    (5 * 60 * 1000)
-#define MIMI_SLEEP_WAKEUP_PIN    14
 
 /* NVS Namespaces */
 #define MIMI_NVS_WIFI                "wifi_config"

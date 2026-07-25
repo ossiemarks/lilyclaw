@@ -5,18 +5,18 @@
 
 /* Etats de l'ecran */
 typedef enum {
-    DISPLAY_IDLE,         /* Lobster anime + status */
+    DISPLAY_IDLE,         /* Mascotte anime + status */
     DISPLAY_THINKING,     /* Animation "reflexion" */
     DISPLAY_MESSAGE,      /* Affiche dernier message */
     DISPLAY_PORTAL,       /* Info portail captif */
-    DISPLAY_SCREENSAVER,  /* Aquarium — lobster se balade */
+    DISPLAY_SCREENSAVER,  /* Aquarium — mascotte se balade */
     DISPLAY_SLEEP,        /* Ecran eteint */
     DISPLAY_RADAR,        /* Sonar radar en temps reel */
     DISPLAY_ETCHASKETCH,  /* Dessin sans contact */
     DISPLAY_CHARGING,     /* Animation charge batterie */
 } display_state_t;
 
-/* Humeur du lobster (Tamagotchi) */
+/* Humeur du mascotte (Tamagotchi) */
 typedef enum {
     MOOD_NEUTRAL,   /* par defaut */
     MOOD_HAPPY,     /* beaucoup de messages */

@@ -458,7 +458,7 @@ static void draw_mood_eyes(int base_x, int base_y, int scale)
         break;
 
     case MOOD_PROUD:
-        /* Petites etoiles/sparkles autour du lobster */
+        /* Petites etoiles/sparkles autour du mascotte */
         {
             int sparkle_offsets[][2] = {
                 {-8, 5}, {28, -3}, {-5, 20}, {30, 18}, {0, -6}, {25, 28}
@@ -599,7 +599,7 @@ static void draw_idle(void)
     snprintf(ver_str, sizeof(ver_str), "v%s", MIMI_FW_VERSION);
 
 #if MIMI_DISP_IS_ROUND
-    /* Rond : le lobster cote a cote avec le texte demanderait ~230 px, la
+    /* Rond : le mascotte cote a cote avec le texte demanderait ~230 px, la
      * zone sure n'en fait que 169. On empile donc verticalement, tout centre. */
     int sprite_scale = 2;
     int sw = MASCOT_W * sprite_scale;
@@ -620,7 +620,7 @@ static void draw_idle(void)
     fb_draw_string(UI_X0 + (UI_W - (int)strlen(ver_str) * 6) / 2, UI_BOTTOM - 10,
                    ver_str, COL_DIM, 1);
 #else
-    /* Paysage : lobster a gauche (scale 3 = 96x96), texte a droite */
+    /* Paysage : mascotte a gauche (scale 3 = 96x96), texte a droite */
     int sprite_scale = 3;
     int sx = 10;
     int sy = (MIMI_DISP_HEIGHT - MASCOT_H * sprite_scale) / 2 + 6;
@@ -628,7 +628,7 @@ static void draw_idle(void)
     fb_draw_sprite(sx, sy, frame, MASCOT_W, MASCOT_H, sprite_scale);
     draw_mood_eyes(sx, sy, sprite_scale);
 
-    /* Titre a droite du lobster */
+    /* Titre a droite du mascotte */
     int tx = sx + MASCOT_W * sprite_scale + 15;
     fb_draw_string(tx, 25, "LilyClaw", COL_ACCENT, 2);
     fb_draw_string(tx, 52, sub, COL_DIM, 1);
@@ -676,7 +676,7 @@ static void draw_thinking(void)
     int bar_x = UI_X0 + 10;
     int bar_y = ty + 26;
 #else
-    /* Paysage : lobster a gauche (scale 3 = 96x96), thinking a droite */
+    /* Paysage : mascotte a gauche (scale 3 = 96x96), thinking a droite */
     int sprite_scale = 3;
     int sx = 10;
     int sy = (MIMI_DISP_HEIGHT - MASCOT_H * sprite_scale) / 2 + 6;
@@ -730,7 +730,7 @@ static void draw_portal(void)
     fb_clear(COL_BG);
 
 #if MIMI_DISP_IS_ROUND
-    /* Rond : pas de lobster, l'ecran de configuration doit rester lisible.
+    /* Rond : pas de mascotte, l'ecran de configuration doit rester lisible.
      * Tout est empile et centre dans le carre inscrit. */
     int tx = UI_X0 + 6;
     int ty = UI_Y0 + 14;
@@ -749,7 +749,7 @@ static void draw_portal(void)
     ty += 16;
     fb_draw_string(UI_X0 + (UI_W - 11 * 12) / 2, ty, "192.168.4.1", COL_ACCENT, 2);
 #else
-    /* Paysage : lobster a gauche (scale 3), infos a droite */
+    /* Paysage : mascotte a gauche (scale 3), infos a droite */
     int sprite_scale = 3;
     int sx = 10;
     int sy = (MIMI_DISP_HEIGHT - MASCOT_H * sprite_scale) / 2 + 6;
@@ -775,7 +775,7 @@ static void draw_screensaver(void)
     bubbles_update();
     bubbles_draw();
 
-    /* Lobster qui marche — scale 2 = 64x64, hauteur dispo ~150px */
+    /* Mascotte qui marche — scale 2 = 64x64, hauteur dispo ~150px */
     int sprite_scale = 2;
     int ly = UI_BOTTOM - 12 - MASCOT_H * sprite_scale;
 
@@ -892,7 +892,7 @@ static void draw_radar(void)
     int sweep_ey = cy - (int)(sweep_len * sinf(sweep_rad));
     fb_draw_line(cx, cy, sweep_ex, sweep_ey, COL_RADAR_SWEEP);
 
-    /* Point central (le lobster) */
+    /* Point central (le mascotte) */
     for (int dy = -2; dy <= 2; dy++) {
         for (int dx = -2; dx <= 2; dx++) {
             fb_pixel(cx + dx, cy + dy, COL_RADAR_SWEEP);
@@ -1212,13 +1212,13 @@ static void draw_boot_animation(void)
         return;
     }
 
-    /* Paysage : lobster a gauche (scale 3), texte a droite */
+    /* Paysage : mascotte a gauche (scale 3), texte a droite */
     int sprite_scale = 3;
     int target_x = 10;
     int target_y = UI_Y0 + (UI_H - MASCOT_H * sprite_scale) / 2 + 6;
     int tx = target_x + MASCOT_W * sprite_scale + 15;
 
-    /* Phase 1 : lobster glisse depuis la gauche (12 frames) */
+    /* Phase 1 : mascotte glisse depuis la gauche (12 frames) */
     for (int f = 0; f < 12; f++) {
         fb_clear(COL_BG);
         int slide_x = -MASCOT_W * sprite_scale + (target_x + MASCOT_W * sprite_scale) * f / 11;

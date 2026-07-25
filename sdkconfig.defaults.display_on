@@ -1,0 +1,15 @@
+# Overlay : active l'ecran sur une carte ou il est optionnel.
+#
+# La T-Display S3 existe en version sans ecran (v1.0), MIMI_HAS_DISPLAY est
+# donc laisse a n dans sdkconfig.defaults.esp32s3. Cet overlay sert a
+# construire la variante avec ecran, notamment pour verifier que le chemin
+# i80 / ST7789 compile toujours apres une modification de l'affichage :
+#
+#   idf.py -B build_tdisplay -DSDKCONFIG=sdkconfig.tdisplay \
+#     -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.esp32s3;sdkconfig.defaults.display_on" \
+#     build
+#
+# La Waveshare LCD-1.28 n'en a pas besoin : son propre fichier de carte
+# active deja l'ecran, qui y est soude.
+
+CONFIG_MIMI_HAS_DISPLAY=y

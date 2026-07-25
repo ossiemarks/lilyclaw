@@ -18,4 +18,30 @@ menu "MimiClaw Configuration"
             Necessite l'ecran (v1.2) car les animations sont liees aux etats
             d'affichage. v1.3 = ecran + capteurs + servos.
 
+    config MIMI_HAS_MMWAVE
+        bool "Enable HLK-LD2410C mmWave presence sensor"
+        default n
+        help
+            Enable 24 GHz mmWave radar presence detection via UART1.
+            Detects both moving and stationary targets and fires Telegram
+            alerts + LLM prompts on state changes. Adds mmwave_status
+            agent tool. Wire sensor TX to UART RX GPIO, sensor RX to
+            UART TX GPIO. Do not combine with MIMI_HAS_SERVOS unless
+            you remap these GPIO pins away from GPIO16/17.
+
+    config MIMI_MMWAVE_UART_RX_GPIO
+        int "mmWave UART RX GPIO (sensor TX → ESP32)"
+        default 5
+        depends on MIMI_HAS_MMWAVE
+        help
+            GPIO number for UART1 RX — connects to the sensor's TX pin.
+
+    config MIMI_MMWAVE_UART_TX_GPIO
+        int "mmWave UART TX GPIO (ESP32 → sensor RX)"
+        default 4
+        depends on MIMI_HAS_MMWAVE
+        help
+            GPIO number for UART1 TX — connects to the sensor's RX pin.
+            Only needed if you send configuration commands to the module.
+
 endmenu

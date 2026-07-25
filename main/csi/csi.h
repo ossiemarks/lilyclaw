@@ -42,6 +42,11 @@ void      csi_get_stream_dest(char *ip_out, size_t ip_sz, uint16_t *port_out);
 /* JSON status string. Used by the agent tool and CLI. */
 size_t csi_status_json(char *out, size_t out_sz);
 
+/* Short per-board identifier (last 3 octets of the STA MAC, e.g. "A95720").
+ * Lets a single chat receiving alerts from multiple nodes tell them apart.
+ * Cached after first call; returns a pointer to static storage. */
+const char *csi_node_tag(void);
+
 /* Process functions invoked from csi.c worker task. */
 void csi_motion_process(const csi_sample_t *s);
 void csi_presence_process(const csi_sample_t *s);

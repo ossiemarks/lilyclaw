@@ -53,6 +53,7 @@
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "telegram/telegram_bot.h"
+#include "csi/csi_alert.h"
 
 static const char *TAG = "csi_motion";
 
@@ -189,10 +190,10 @@ void csi_motion_process(const csi_sample_t *s)
 
     csi_motion_record_event();
 
-    char msg[160];
+    char msg[176];
     snprintf(msg, sizeof(msg),
-        "Motion (CSI Δ=%.1f vs baseline=%.1f, %.1fx threshold %.1f)",
-        (double)delta, (double)st.baseline,
+        "[%s] Motion (CSI Δ=%.1f vs baseline=%.1f, %.1fx threshold %.1f)",
+        csi_node_tag(), (double)delta, (double)st.baseline,
         (double)(st.baseline > 0 ? delta / st.baseline : 0),
         (double)csi_get_threshold());
     char chat[64] = {0};
@@ -200,4 +201,9 @@ void csi_motion_process(const csi_sample_t *s)
         telegram_send_message(chat, msg);
     }
     ESP_LOGW(TAG, "%s", msg);
+
+    /* Synthetic prompt → agent loop (rate-limited inside csi_alert).
+     * The templated Telegram alert above is the guaranteed notification;
+     * this is the optional LLM-driven follow-up that may invoke tools. */
+    csi_alert_motion_fire(delta, st.baseline, csi_get_threshold());
 }

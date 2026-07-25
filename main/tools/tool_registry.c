@@ -12,6 +12,9 @@
 #include "tools/tool_servo.h"
 #include "tools/tool_perception.h"
 #endif
+#ifdef MIMI_HAS_MMWAVE
+#include "tools/tool_mmwave.h"
+#endif
 
 #include <string.h>
 #include "esp_log.h"
@@ -359,6 +362,20 @@ esp_err_t tool_registry_init(void)
         .execute = tool_csi_status_execute,
     };
     register_tool(&csi_t);
+
+#ifdef MIMI_HAS_MMWAVE
+    mimi_tool_t mmw = {
+        .name = "mmwave_status",
+        .description =
+            "Read the HLK-LD2410C mmWave radar presence sensor state: "
+            "target (none/moving/stationary/both), distances (cm), "
+            "energy levels (0-100), total frames received, and alerts sent.",
+        .input_schema_json =
+            "{\"type\":\"object\",\"properties\":{},\"required\":[]}",
+        .execute = tool_mmwave_status_execute,
+    };
+    register_tool(&mmw);
+#endif
 
     /* Register csi_config - mutating CSI configuration tool. */
     mimi_tool_t csi_cfg = {

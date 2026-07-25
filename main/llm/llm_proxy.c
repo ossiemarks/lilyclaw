@@ -13,6 +13,11 @@
 
 static const char *TAG = "llm";
 
+/* Older mimi_secrets.h (pre-provider) may not define this; default to Claude. */
+#ifndef MIMI_SECRET_PROVIDER
+#define MIMI_SECRET_PROVIDER ""
+#endif
+
 static char s_api_key[128] = {0};
 static char s_model[64] = MIMI_LLM_DEFAULT_MODEL;
 static llm_provider_t s_provider = LLM_PROVIDER_ANTHROPIC;
@@ -98,6 +103,14 @@ esp_err_t llm_proxy_init(void)
     }
     if (MIMI_SECRET_MODEL[0] != '\0') {
         strncpy(s_model, MIMI_SECRET_MODEL, sizeof(s_model) - 1);
+    }
+
+    /* Build-time provider selection (NVS can still override below). */
+    if (strcmp(MIMI_SECRET_PROVIDER, "kimi") == 0) {
+        s_provider = LLM_PROVIDER_KIMI;
+        if (MIMI_SECRET_MODEL[0] == '\0') {
+            strncpy(s_model, MIMI_KIMI_DEFAULT_MODEL, sizeof(s_model) - 1);
+        }
     }
 
     /* NVS overrides (priorite la plus haute) */

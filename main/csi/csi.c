@@ -7,6 +7,7 @@
 #include "esp_timer.h"
 #include "esp_event.h"
 #include "esp_netif.h"
+#include "esp_mac.h"
 #include "nvs.h"
 #include "wifi_audit/wifi_audit.h"
 #include "freertos/FreeRTOS.h"
@@ -17,8 +18,15 @@ static const char *TAG = "csi";
 
 #define CSI_QUEUE_LEN  16
 
+/* Boot-default seed version. Bump when the shipped default mode changes and
+ * existing (preserved-NVS) devices should be migrated to it exactly once.
+ * v1: ship CSI_MODE_MOTION as the boot default so the CSI->Telegram alert
+ * bridge is live out of the box; the user's later explicit choice (via the
+ * csi_config tool or CLI) is persisted and always wins on subsequent boots. */
+#define CSI_SEED_VERSION  1
+
 static QueueHandle_t s_queue = NULL;
-static csi_mode_t    s_mode = CSI_MODE_OFF;
+static csi_mode_t    s_mode = CSI_MODE_MOTION;
 static float         s_threshold = 3.0f;
 static char          s_dest_ip[16] = "192.168.0.100";
 static uint16_t      s_dest_port   = 5555;
@@ -83,10 +91,27 @@ static void csi_worker(void *arg)
 static void load_persisted(void)
 {
     nvs_handle_t h;
-    if (nvs_open("mimi", NVS_READONLY, &h) != ESP_OK) return;
-    uint8_t m = 0;
-    if (nvs_get_u8(h, "csi_mode", &m) == ESP_OK && m <= CSI_MODE_STREAM) {
-        s_mode = (csi_mode_t)m;
+    /* RW: the one-time MOTION seed below needs to write csi_mode + csi_seed
+     * onto upgraded devices whose NVS we preserve across this flash. */
+    if (nvs_open("mimi", NVS_READWRITE, &h) != ESP_OK) return;
+
+    uint8_t seed = 0;
+    nvs_get_u8(h, "csi_seed", &seed);   /* absent -> stays 0 */
+    if (seed < CSI_SEED_VERSION) {
+        /* First boot of MOTION-default firmware (fresh or preserved NVS):
+         * force the new default and record the seed version so we never
+         * override the user's own choice again. */
+        s_mode = CSI_MODE_MOTION;
+        nvs_set_u8(h, "csi_mode", (uint8_t)s_mode);
+        nvs_set_u8(h, "csi_seed", CSI_SEED_VERSION);
+        nvs_commit(h);
+        ESP_LOGI(TAG, "Seeded boot default csi_mode=motion (seed v%d)",
+                 CSI_SEED_VERSION);
+    } else {
+        uint8_t m = 0;
+        if (nvs_get_u8(h, "csi_mode", &m) == ESP_OK && m <= CSI_MODE_STREAM) {
+            s_mode = (csi_mode_t)m;
+        }
     }
     int32_t t100 = 0;
     if (nvs_get_i32(h, "csi_thresh", &t100) == ESP_OK && t100 >= 150 && t100 <= 1000) {
@@ -215,6 +240,20 @@ esp_err_t csi_set_mode(csi_mode_t mode)
 }
 
 csi_mode_t csi_get_mode(void) { return s_mode; }
+
+const char *csi_node_tag(void)
+{
+    static char tag[7] = {0};   /* 6 hex chars + NUL */
+    if (tag[0] == '\0') {
+        uint8_t mac[6] = {0};
+        if (esp_read_mac(mac, ESP_MAC_WIFI_STA) == ESP_OK) {
+            snprintf(tag, sizeof(tag), "%02X%02X%02X", mac[3], mac[4], mac[5]);
+        } else {
+            snprintf(tag, sizeof(tag), "??????");
+        }
+    }
+    return tag;
+}
 
 const char *csi_mode_name(csi_mode_t m)
 {

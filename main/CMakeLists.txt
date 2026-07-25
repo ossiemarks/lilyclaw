@@ -23,6 +23,7 @@ set(SRCS
     "tools/tool_csi.c"
     "csi/csi.c"
     "csi/csi_motion.c"
+    "csi/csi_alert.c"
     "csi/csi_presence.c"
     "csi/csi_stream.c"
     "wifi_audit/wifi_audit.c"
@@ -58,6 +59,14 @@ if(CONFIG_MIMI_HAS_SERVOS)
         "input/gesture_detect.c"
         "tools/tool_servo.c"
         "tools/tool_perception.c"
+    )
+endif()
+
+# mmWave : HLK-LD2410C 24 GHz presence sensor
+if(CONFIG_MIMI_HAS_MMWAVE)
+    list(APPEND SRCS
+        "hardware/mmwave_ld2410.c"
+        "tools/tool_mmwave.c"
     )
 endif()
 

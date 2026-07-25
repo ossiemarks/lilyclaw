@@ -43,6 +43,9 @@
 #include "input/gesture_detect.h"
 #endif
 #endif
+#ifdef MIMI_HAS_MMWAVE
+#include "hardware/mmwave_ld2410.h"
+#endif
 
 static const char *TAG = "mimi";
 
@@ -172,6 +175,13 @@ void app_main(void)
     if (csi_err != ESP_OK) {
         ESP_LOGW(TAG, "csi_init failed: %d (continuing)", csi_err);
     }
+
+#ifdef MIMI_HAS_MMWAVE
+    esp_err_t mmwave_err = mmwave_init();
+    if (mmwave_err != ESP_OK) {
+        ESP_LOGW(TAG, "mmwave_init failed: %d (continuing)", mmwave_err);
+    }
+#endif
 
     ESP_ERROR_CHECK(task_scheduler_init());
     ESP_ERROR_CHECK(agent_loop_init());

@@ -98,10 +98,15 @@ esp_err_t display_hal_init(void)
     ESP_ERROR_CHECK(esp_lcd_panel_reset(s_panel));
     ESP_ERROR_CHECK(esp_lcd_panel_init(s_panel));
 
-    /* Panneau carre 240x240 monte droit : contrairement a la T-Display S3,
-     * pas de swap_xy / mirror / set_gap. Seule l'inversion est necessaire,
-     * le GC9A01 etant un panneau normalement noir. */
+    /* Panneau carre 240x240 monte droit : pas de swap_xy ni de set_gap,
+     * contrairement a la T-Display S3 en paysage.
+     *
+     * En revanche le GC9A01 balaie ses colonnes dans le sens oppose a celui
+     * attendu ici : sans miroir sur X l'image sort inversee gauche/droite.
+     * L'inversion des couleurs reste necessaire, le panneau etant
+     * normalement noir. */
     ESP_ERROR_CHECK(esp_lcd_panel_invert_color(s_panel, true));
+    ESP_ERROR_CHECK(esp_lcd_panel_mirror(s_panel, true, false));
     ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(s_panel, true));
 
     s_dma_buf = heap_caps_malloc(DMA_BUF_PX * sizeof(uint16_t),

@@ -129,13 +129,21 @@ esp_err_t display_hal_flush(int x, int y, int w, int h, const uint16_t *data)
     if (!s_panel) return ESP_ERR_INVALID_STATE;
     if (w <= 0 || h <= 0) return ESP_OK;
 
-    /* Source deja en RAM interne : envoi direct, sans recopie. */
-    if (esp_ptr_internal(data) || !s_dma_buf) {
+    if (!s_dma_buf) {
+        /* Sans tampon, on ne peut ni convertir ni sortir de PSRAM. */
         return esp_lcd_panel_draw_bitmap(s_panel, x, y, x + w, y + h, data);
     }
 
-    /* Source en PSRAM : on decoupe en tranches qui tiennent dans le tampon
-     * interne, puis on envoie tranche par tranche. */
+    /* On decoupe en tranches qui tiennent dans le tampon interne. La recopie
+     * en profite pour inverser les deux octets de chaque pixel : le GC9A01
+     * attend du RGB565 poids fort en tete, alors que l'ESP32 range ses
+     * uint16_t en petit-boutiste. Sans cette conversion 0xF800 (rouge) part
+     * en 0x00F8 et s'affiche bleu.
+     *
+     * Le bus i80 offre pour cela un drapeau swap_color_bytes ; le panel IO
+     * SPI n'a pas d'equivalent (son lsb_first porte sur les bits, pas sur
+     * les octets), d'ou cette conversion logicielle. Elle est gratuite en
+     * pratique : la recopie vers le tampon DMA a lieu de toute facon. */
     int rows_per_chunk = DMA_BUF_PX / w;
     if (rows_per_chunk < 1) {
         rows_per_chunk = 1;   /* ligne plus large que le tampon : cas theorique */
@@ -147,7 +155,10 @@ esp_err_t display_hal_flush(int x, int y, int w, int h, const uint16_t *data)
             rows = rows_per_chunk;
         }
         size_t px = (size_t)w * rows;
-        memcpy(s_dma_buf, data + (size_t)row * w, px * sizeof(uint16_t));
+        const uint16_t *src = data + (size_t)row * w;
+        for (size_t i = 0; i < px; i++) {
+            s_dma_buf[i] = __builtin_bswap16(src[i]);
+        }
 
         esp_err_t err = esp_lcd_panel_draw_bitmap(s_panel, x, y + row,
                                                   x + w, y + row + rows, s_dma_buf);

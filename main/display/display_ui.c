@@ -210,6 +210,33 @@ static const uint16_t s_etch_palette[] = {
 #define COL_SENTINEL_ALERT 0xFBE0 /* orange vif */
 #endif /* MIMI_HAS_SERVOS */
 
+/* ---- Zone sure ----
+ *
+ * Sur un panneau rond, les coins de la dalle passent sous la lunette : un
+ * bandeau colle en y=0 sur 240 px de large n'est visible que sur ~44 px, au
+ * centre. La mise en page se fait donc dans le carre inscrit dans le cercle
+ * (240 / racine(2) ~= 169 px), centre sur la dalle.
+ *
+ * Sur un panneau rectangulaire l'encart vaut zero : la mise en page d'origine
+ * de la T-Display S3 est conservee au pixel pres.
+ *
+ * Attention : ces macros servent A LA MISE EN PAGE uniquement. Le
+ * framebuffer, le decoupage et le transfert continuent de raisonner en
+ * coordonnees physiques (MIMI_DISP_WIDTH / MIMI_DISP_HEIGHT), sans quoi une
+ * partie de la dalle ne serait jamais effacee. */
+#if MIMI_DISP_IS_ROUND
+#define UI_INSET  ((MIMI_DISP_WIDTH - MIMI_DISP_SAFE_SIZE) / 2)
+#else
+#define UI_INSET  0
+#endif
+
+#define UI_X0     (UI_INSET)
+#define UI_Y0     (UI_INSET)
+#define UI_W      (MIMI_DISP_WIDTH  - 2 * UI_INSET)
+#define UI_H      (MIMI_DISP_HEIGHT - 2 * UI_INSET)
+#define UI_RIGHT  (UI_X0 + UI_W)
+#define UI_BOTTOM (UI_Y0 + UI_H)
+
 /* ---- Buffer PSRAM double ---- */
 static uint16_t *s_framebuf = NULL;  /* framebuffer complet en PSRAM */
 static uint16_t s_line_buf[MIMI_DISP_WIDTH * MIMI_DISP_BUF_LINES];
@@ -507,10 +534,11 @@ static void bubbles_draw(void)
 /* Algues au fond de l'ecran */
 static void draw_seaweed(void)
 {
-    /* 5 algues reparties sur la largeur (320px paysage) */
+    /* 5 algues, positions d'origine exprimees sur 320px et ramenees a la
+     * largeur de la zone sure (identique au pixel pres sur la T-Display). */
     int positions[] = {20, 80, 150, 220, 280};
     for (int a = 0; a < 5; a++) {
-        int base_x = positions[a];
+        int base_x = UI_X0 + (positions[a] * UI_W) / 320;
         int height = 20 + (a % 3) * 8;
         int sway = ((s_frame_count + a * 3) / 4) % 5 - 2;
 
@@ -518,29 +546,29 @@ static void draw_seaweed(void)
             int x = base_x + (y * sway) / height;
             int w = 3 - (y * 2 / height);
             if (w < 1) w = 1;
-            fb_fill_rect(x, MIMI_DISP_HEIGHT - 10 - y, w, 1, COL_SEAWEED);
+            fb_fill_rect(x, UI_BOTTOM - 10 - y, w, 1, COL_SEAWEED);
         }
     }
     /* Fond sableux */
-    fb_fill_rect(0, MIMI_DISP_HEIGHT - 10, MIMI_DISP_WIDTH, 10, 0x4208);
+    fb_fill_rect(UI_X0, UI_BOTTOM - 10, UI_W, 10, 0x4208);
 }
 
 /* ---- Ecrans ---- */
 
 static void draw_status_bar(void)
 {
-    fb_fill_rect(0, 0, MIMI_DISP_WIDTH, 12, COL_BG);
+    fb_fill_rect(UI_X0, UI_Y0, UI_W, 12, COL_BG);
     uint16_t wifi_col = s_wifi_ok ? COL_GREEN : COL_RED;
-    fb_draw_char(2, 2, s_wifi_ok ? 'W' : '!', wifi_col, 1);
+    fb_draw_char(UI_X0 + 2, UI_Y0 + 2, s_wifi_ok ? 'W' : '!', wifi_col, 1);
     if (s_wifi_ok && s_ip[0]) {
-        fb_draw_string(12, 2, s_ip, COL_DIM, 1);
+        fb_draw_string(UI_X0 + 12, UI_Y0 + 2, s_ip, COL_DIM, 1);
     }
     /* Compteur messages en haut a droite */
     if (s_msg_count > 0) {
         char cnt[12];
         snprintf(cnt, sizeof(cnt), "%lu", (unsigned long)s_msg_count);
         int len = strlen(cnt);
-        fb_draw_string(MIMI_DISP_WIDTH - len * 6 - 2, 2, cnt, COL_ACCENT, 1);
+        fb_draw_string(UI_RIGHT - len * 6 - 2, UI_Y0 + 2, cnt, COL_ACCENT, 1);
     }
 }
 
@@ -549,25 +577,13 @@ static void draw_idle(void)
     fb_clear(COL_BG);
     draw_status_bar();
 
-    /* Paysage : lobster a gauche (scale 3 = 96x96), texte a droite */
-    int sprite_scale = 3;
-    int sx = 10;
-    int sy = (MIMI_DISP_HEIGHT - LOBSTER_H * sprite_scale) / 2 + 6;
-
     bool use_blink = false;
     if (s_mood == MOOD_SLEEPY) {
         use_blink = true;
     } else if (s_mood == MOOD_NEUTRAL) {
         use_blink = (s_frame_count % (MIMI_DISP_FPS_IDLE * 4) < 1);
     }
-
     const uint16_t *frame = use_blink ? lobster_blink : lobster_idle;
-    fb_draw_sprite(sx, sy, frame, LOBSTER_W, LOBSTER_H, sprite_scale);
-    draw_mood_eyes(sx, sy, sprite_scale);
-
-    /* Titre a droite du lobster */
-    int tx = sx + LOBSTER_W * sprite_scale + 15;
-    fb_draw_string(tx, 25, "LilyClaw", COL_ACCENT, 2);
 
     /* Sous-titre selon humeur */
     const char *sub = "AI Assistant";
@@ -578,6 +594,43 @@ static void draw_idle(void)
     case MOOD_PROUD:   sub = "Nailed it!"; break;
     default: break;
     }
+
+    char ver_str[16];
+    snprintf(ver_str, sizeof(ver_str), "v%s", MIMI_FW_VERSION);
+
+#if MIMI_DISP_IS_ROUND
+    /* Rond : le lobster cote a cote avec le texte demanderait ~230 px, la
+     * zone sure n'en fait que 169. On empile donc verticalement, tout centre. */
+    int sprite_scale = 2;
+    int sw = LOBSTER_W * sprite_scale;
+    int sx = UI_X0 + (UI_W - sw) / 2;
+    int sy = UI_Y0 + 18;
+
+    fb_draw_sprite(sx, sy, frame, LOBSTER_W, LOBSTER_H, sprite_scale);
+    draw_mood_eyes(sx, sy, sprite_scale);
+
+    int ty = sy + LOBSTER_H * sprite_scale + 10;
+    fb_draw_string(UI_X0 + (UI_W - 8 * 12) / 2, ty, "LilyClaw", COL_ACCENT, 2);
+
+    fb_fill_rect(UI_X0 + UI_W / 4, ty + 20, UI_W / 2, 1, COL_ACCENT);
+
+    fb_draw_string(UI_X0 + (UI_W - (int)strlen(sub) * 6) / 2, ty + 26,
+                   sub, COL_DIM, 1);
+
+    fb_draw_string(UI_X0 + (UI_W - (int)strlen(ver_str) * 6) / 2, UI_BOTTOM - 10,
+                   ver_str, COL_DIM, 1);
+#else
+    /* Paysage : lobster a gauche (scale 3 = 96x96), texte a droite */
+    int sprite_scale = 3;
+    int sx = 10;
+    int sy = (MIMI_DISP_HEIGHT - LOBSTER_H * sprite_scale) / 2 + 6;
+
+    fb_draw_sprite(sx, sy, frame, LOBSTER_W, LOBSTER_H, sprite_scale);
+    draw_mood_eyes(sx, sy, sprite_scale);
+
+    /* Titre a droite du lobster */
+    int tx = sx + LOBSTER_W * sprite_scale + 15;
+    fb_draw_string(tx, 25, "LilyClaw", COL_ACCENT, 2);
     fb_draw_string(tx, 52, sub, COL_DIM, 1);
 
     /* Ligne decorative */
@@ -585,11 +638,9 @@ static void draw_idle(void)
     fb_draw_string(tx, 72, "ESP32-S3 AI", COL_DIM, 1);
 
     /* Version en bas a droite */
-    char ver_str[16];
-    snprintf(ver_str, sizeof(ver_str), "v%s", MIMI_FW_VERSION);
-    int ver_len = strlen(ver_str);
-    fb_draw_string(MIMI_DISP_WIDTH - ver_len * 6 - 4, MIMI_DISP_HEIGHT - 10,
-                   ver_str, COL_DIM, 1);
+    fb_draw_string(MIMI_DISP_WIDTH - (int)strlen(ver_str) * 6 - 4,
+                   MIMI_DISP_HEIGHT - 10, ver_str, COL_DIM, 1);
+#endif
 }
 
 static void draw_thinking(void)
@@ -597,33 +648,58 @@ static void draw_thinking(void)
     fb_clear(COL_BG);
     draw_status_bar();
 
+    int anim = (s_frame_count / 4) % 2;
+    const uint16_t *frame = anim ? lobster_blink : lobster_idle;
+
+    int dots = (s_frame_count / 5) % 4;
+    char think_text[16] = "Thinking";
+    for (int i = 0; i < dots; i++) strcat(think_text, ".");
+
+#if MIMI_DISP_IS_ROUND
+    /* Rond : empilement vertical centre, comme draw_idle. */
+    int sprite_scale = 2;
+    int sw = LOBSTER_W * sprite_scale;
+    int sx = UI_X0 + (UI_W - sw) / 2;
+    int sy = UI_Y0 + 18;
+
+    fb_draw_sprite(sx, sy, frame, LOBSTER_W, LOBSTER_H, sprite_scale);
+    s_mood = MOOD_FOCUSED;
+    draw_mood_eyes(sx, sy, sprite_scale);
+
+    /* "Thinking" varie de longueur : on centre sur le libelle le plus long
+     * pour que le texte ne saute pas d'une frame a l'autre. */
+    int tx = UI_X0 + (UI_W - 11 * 12) / 2;
+    int ty = sy + LOBSTER_H * sprite_scale + 12;
+    fb_draw_string(tx, ty, think_text, COL_THINK, 2);
+
+    int bar_w = UI_W - 20;
+    int bar_x = UI_X0 + 10;
+    int bar_y = ty + 26;
+#else
     /* Paysage : lobster a gauche (scale 3 = 96x96), thinking a droite */
     int sprite_scale = 3;
     int sx = 10;
     int sy = (MIMI_DISP_HEIGHT - LOBSTER_H * sprite_scale) / 2 + 6;
 
-    int anim = (s_frame_count / 4) % 2;
-    const uint16_t *frame = anim ? lobster_blink : lobster_idle;
     fb_draw_sprite(sx, sy, frame, LOBSTER_W, LOBSTER_H, sprite_scale);
-
     s_mood = MOOD_FOCUSED;
     draw_mood_eyes(sx, sy, sprite_scale);
 
     /* Texte a droite */
     int tx = sx + LOBSTER_W * sprite_scale + 15;
-    int dots = (s_frame_count / 5) % 4;
-    char think_text[16] = "Thinking";
-    for (int i = 0; i < dots; i++) strcat(think_text, ".");
     fb_draw_string(tx, 35, think_text, COL_THINK, 2);
 
-    /* Barre de progression */
+    int bar_x = tx;
     int bar_y = 68;
     int bar_w = MIMI_DISP_WIDTH - tx - 10;
-    fb_fill_rect(tx, bar_y, bar_w, 4, 0x2104);
+#endif
+
+    /* Barre de progression */
+    fb_fill_rect(bar_x, bar_y, bar_w, 4, 0x2104);
     int progress = (s_frame_count * 3) % bar_w;
     int seg_w = 40;
     if (progress + seg_w > bar_w) seg_w = bar_w - progress;
-    fb_fill_rect(tx + progress, bar_y, seg_w, 4, COL_THINK);
+    fb_fill_rect(bar_x + progress, bar_y, seg_w, 4, COL_THINK);
 }
 
 static void draw_message(void)
@@ -631,19 +707,20 @@ static void draw_message(void)
     fb_clear(COL_BG);
     draw_status_bar();
 
-    fb_draw_string(8, 18, "Last message:", COL_ACCENT, 1);
-    fb_fill_rect(8, 28, 200, 1, COL_ACCENT);
+    int mx = UI_X0 + 8;
+    fb_draw_string(mx, UI_Y0 + 18, "Last message:", COL_ACCENT, 1);
+    fb_fill_rect(mx, UI_Y0 + 28, UI_W - 16, 1, COL_ACCENT);
 
     xSemaphoreTake(s_mutex, portMAX_DELAY);
     if (s_message[0]) {
         int max_chars = s_typewriter_pos;
         if (max_chars > (int)strlen(s_message)) max_chars = strlen(s_message);
-        fb_draw_string_n(8, 34, s_message, max_chars, COL_TEXT, 1);
+        fb_draw_string_n(mx, UI_Y0 + 34, s_message, max_chars, COL_TEXT, 1);
         if (s_typewriter_pos <= (int)strlen(s_message)) {
             s_typewriter_pos += 2;
         }
     } else {
-        fb_draw_string(8, 34, "(aucun message)", COL_DIM, 1);
+        fb_draw_string(mx, UI_Y0 + 34, "(aucun message)", COL_DIM, 1);
     }
     xSemaphoreGive(s_mutex);
 }
@@ -652,6 +729,26 @@ static void draw_portal(void)
 {
     fb_clear(COL_BG);
 
+#if MIMI_DISP_IS_ROUND
+    /* Rond : pas de lobster, l'ecran de configuration doit rester lisible.
+     * Tout est empile et centre dans le carre inscrit. */
+    int tx = UI_X0 + 6;
+    int ty = UI_Y0 + 14;
+
+    fb_draw_string(UI_X0 + (UI_W - 10 * 12) / 2, ty, "Setup Mode", COL_ACCENT, 2);
+    ty += 30;
+    fb_draw_string(tx, ty, "WiFi:", COL_DIM, 1);
+    fb_draw_string(tx + 36, ty, MIMI_PORTAL_AP_SSID, COL_TEXT, 1);
+    ty += 15;
+    fb_draw_string(tx, ty, "Pass:", COL_DIM, 1);
+    fb_draw_string(tx + 36, ty, MIMI_PORTAL_AP_PASS, COL_TEXT, 1);
+    ty += 13;
+    fb_fill_rect(tx, ty, UI_W - 12, 1, COL_DIM);
+    ty += 8;
+    fb_draw_string(tx, ty, "Open:", COL_DIM, 1);
+    ty += 16;
+    fb_draw_string(UI_X0 + (UI_W - 11 * 12) / 2, ty, "192.168.4.1", COL_ACCENT, 2);
+#else
     /* Paysage : lobster a gauche (scale 3), infos a droite */
     int sprite_scale = 3;
     int sx = 10;
@@ -667,6 +764,7 @@ static void draw_portal(void)
     fb_fill_rect(tx, 63, MIMI_DISP_WIDTH - tx - 5, 1, COL_DIM);
     fb_draw_string(tx, 70, "Open:", COL_DIM, 1);
     fb_draw_string(tx, 85, "192.168.4.1", COL_ACCENT, 2);
+#endif
 }
 
 static void draw_screensaver(void)
@@ -679,12 +777,12 @@ static void draw_screensaver(void)
 
     /* Lobster qui marche — scale 2 = 64x64, hauteur dispo ~150px */
     int sprite_scale = 2;
-    int ly = MIMI_DISP_HEIGHT - 12 - LOBSTER_H * sprite_scale;
+    int ly = UI_BOTTOM - 12 - LOBSTER_H * sprite_scale;
 
     s_lobster_x += s_lobster_dir * 2;
-    if (s_lobster_x > MIMI_DISP_WIDTH - LOBSTER_W * sprite_scale - 5) {
+    if (s_lobster_x > UI_RIGHT - LOBSTER_W * sprite_scale - 5) {
         s_lobster_dir = -1;
-    } else if (s_lobster_x < 5) {
+    } else if (s_lobster_x < UI_X0 + 5) {
         s_lobster_dir = 1;
     }
 
@@ -916,8 +1014,8 @@ static void draw_charging(void)
     /* Icone batterie centree — dimensions */
     int batt_w = 120;   /* largeur corps batterie */
     int batt_h = 60;    /* hauteur corps batterie */
-    int batt_x = (MIMI_DISP_WIDTH - batt_w) / 2;
-    int batt_y = 25;
+    int batt_x = UI_X0 + (UI_W - batt_w) / 2;
+    int batt_y = UI_Y0 + 18;
     int tip_w = 8;      /* borne positive */
     int tip_h = 24;
 
@@ -1006,7 +1104,7 @@ static void draw_charging(void)
     int pct_len = 0;
     const char *p = pct_str;
     while (*p) { pct_len++; p++; }
-    int pct_x = (MIMI_DISP_WIDTH - pct_len * 12) / 2;  /* scale 2 = 12px/char */
+    int pct_x = UI_X0 + (UI_W - pct_len * 12) / 2;  /* scale 2 = 12px/char */
     fb_draw_string(pct_x, batt_y + batt_h + 12, pct_str, COL_TEXT, 2);
 
     /* Tension en petit sous le pourcentage */
@@ -1015,7 +1113,7 @@ static void draw_charging(void)
     int volt_len = 0;
     const char *v = volt_str;
     while (*v) { volt_len++; v++; }
-    int volt_x = (MIMI_DISP_WIDTH - volt_len * 6) / 2;
+    int volt_x = UI_X0 + (UI_W - volt_len * 6) / 2;
     fb_draw_string(volt_x, batt_y + batt_h + 34, volt_str, COL_DIM, 1);
 
     /* Texte "Charge..." anime en haut */
@@ -1025,8 +1123,8 @@ static void draw_charging(void)
     int ct_len = 0;
     const char *c = charge_text;
     while (*c) { ct_len++; c++; }
-    int ct_x = (MIMI_DISP_WIDTH - ct_len * 12) / 2;
-    fb_draw_string(ct_x, 6, charge_text, COL_CHARGE, 2);
+    int ct_x = UI_X0 + (UI_W - ct_len * 12) / 2;
+    fb_draw_string(ct_x, UI_Y0 + 2, charge_text, COL_CHARGE, 2);
 
     /* Petites particules qui montent (effet charge) */
     for (int i = 0; i < 5; i++) {
@@ -1051,10 +1149,10 @@ static void draw_banner(void)
     int elapsed_ms = (int)(elapsed_us / 1000);
 
     /* Animation slide up (100ms) */
-    int target_y = MIMI_DISP_HEIGHT - MIMI_DISP_BANNER_H;
+    int target_y = UI_BOTTOM - MIMI_DISP_BANNER_H;
     if (elapsed_ms < 100) {
         /* Slide up */
-        s_banner_y = MIMI_DISP_HEIGHT - (MIMI_DISP_BANNER_H * elapsed_ms / 100);
+        s_banner_y = UI_BOTTOM - (MIMI_DISP_BANNER_H * elapsed_ms / 100);
     } else if (elapsed_ms > MIMI_DISP_BANNER_MS - 100) {
         /* Slide down pour disparaitre */
         int fade_ms = elapsed_ms - (MIMI_DISP_BANNER_MS - 100);
@@ -1070,10 +1168,10 @@ static void draw_banner(void)
     }
 
     /* Dessiner le banner */
-    if (s_banner_y < MIMI_DISP_HEIGHT) {
-        fb_fill_rect(0, s_banner_y, MIMI_DISP_WIDTH, MIMI_DISP_BANNER_H, COL_BANNER);
+    if (s_banner_y < UI_BOTTOM) {
+        fb_fill_rect(UI_X0, s_banner_y, UI_W, MIMI_DISP_BANNER_H, COL_BANNER);
         /* Ligne de separation en haut du banner */
-        fb_fill_rect(0, s_banner_y, MIMI_DISP_WIDTH, 1, COL_ACCENT);
+        fb_fill_rect(UI_X0, s_banner_y, UI_W, 1, COL_ACCENT);
         /* Icone message */
         fb_draw_char(6, s_banner_y + 6, '>', COL_ACCENT, 2);
         /* Texte tronque */
@@ -1081,7 +1179,7 @@ static void draw_banner(void)
         /* Compteur en bas */
         char cnt_str[16];
         snprintf(cnt_str, sizeof(cnt_str), "#%lu", (unsigned long)s_msg_count);
-        fb_draw_string(MIMI_DISP_WIDTH - 30, s_banner_y + MIMI_DISP_BANNER_H - 12,
+        fb_draw_string(UI_RIGHT - 30, s_banner_y + MIMI_DISP_BANNER_H - 12,
                        cnt_str, COL_DIM, 1);
     }
 }
@@ -1117,7 +1215,7 @@ static void draw_boot_animation(void)
     /* Paysage : lobster a gauche (scale 3), texte a droite */
     int sprite_scale = 3;
     int target_x = 10;
-    int target_y = (MIMI_DISP_HEIGHT - LOBSTER_H * sprite_scale) / 2 + 6;
+    int target_y = UI_Y0 + (UI_H - LOBSTER_H * sprite_scale) / 2 + 6;
     int tx = target_x + LOBSTER_W * sprite_scale + 15;
 
     /* Phase 1 : lobster glisse depuis la gauche (12 frames) */

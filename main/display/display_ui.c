@@ -1,6 +1,6 @@
 #include "display_ui.h"
 #include "display_hal.h"
-#include "lobster_sprite.h"
+#include "mascot_sprite.h"
 #include "mimi_config.h"
 #include "ota/ota_manager.h"
 #include "power/battery_monitor.h"
@@ -164,8 +164,8 @@ static int s_transition_frame = 0;
 static display_state_t s_transition_target;
 
 /* Screensaver aquarium */
-static int s_lobster_x = 60;
-static int s_lobster_dir = 1;  /* 1=droite, -1=gauche */
+static int s_mascot_x = 60;
+static int s_mascot_dir = 1;  /* 1=droite, -1=gauche */
 typedef struct {
     int x, y;
     int speed;  /* pixels par frame */
@@ -379,9 +379,9 @@ static void fill_rect(int x, int y, int w, int h, uint16_t color)
 /* Positions des yeux dans le sprite 32x32 :
  * Oeil gauche  : lignes 11-13, colonnes 10-12
  * Oeil droit   : lignes 11-13, colonnes 17-19  */
-#define EYE_L_X  10
+#define EYE_L_X  12
 #define EYE_R_X  17
-#define EYE_Y    11
+#define EYE_Y    15
 
 static void draw_mood_eyes(int base_x, int base_y, int scale)
 {
@@ -446,7 +446,7 @@ static void draw_mood_eyes(int base_x, int base_y, int scale)
 
     case MOOD_SLEEPY:
         /* Yeux fermes + Zzz flottant */
-        /* Les yeux fermes sont deja dans lobster_blink, on ajoute juste Zzz */
+        /* Les yeux fermes sont deja dans mascot_blink, on ajoute juste Zzz */
         {
             int zx = base_x + 24 * scale;
             int zy = base_y - 5 * scale;
@@ -583,7 +583,7 @@ static void draw_idle(void)
     } else if (s_mood == MOOD_NEUTRAL) {
         use_blink = (s_frame_count % (MIMI_DISP_FPS_IDLE * 4) < 1);
     }
-    const uint16_t *frame = use_blink ? lobster_blink : lobster_idle;
+    const uint16_t *frame = use_blink ? mascot_blink : mascot_idle;
 
     /* Sous-titre selon humeur */
     const char *sub = "AI Assistant";
@@ -602,14 +602,14 @@ static void draw_idle(void)
     /* Rond : le lobster cote a cote avec le texte demanderait ~230 px, la
      * zone sure n'en fait que 169. On empile donc verticalement, tout centre. */
     int sprite_scale = 2;
-    int sw = LOBSTER_W * sprite_scale;
+    int sw = MASCOT_W * sprite_scale;
     int sx = UI_X0 + (UI_W - sw) / 2;
     int sy = UI_Y0 + 18;
 
-    fb_draw_sprite(sx, sy, frame, LOBSTER_W, LOBSTER_H, sprite_scale);
+    fb_draw_sprite(sx, sy, frame, MASCOT_W, MASCOT_H, sprite_scale);
     draw_mood_eyes(sx, sy, sprite_scale);
 
-    int ty = sy + LOBSTER_H * sprite_scale + 10;
+    int ty = sy + MASCOT_H * sprite_scale + 10;
     fb_draw_string(UI_X0 + (UI_W - 8 * 12) / 2, ty, "LilyClaw", COL_ACCENT, 2);
 
     fb_fill_rect(UI_X0 + UI_W / 4, ty + 20, UI_W / 2, 1, COL_ACCENT);
@@ -623,13 +623,13 @@ static void draw_idle(void)
     /* Paysage : lobster a gauche (scale 3 = 96x96), texte a droite */
     int sprite_scale = 3;
     int sx = 10;
-    int sy = (MIMI_DISP_HEIGHT - LOBSTER_H * sprite_scale) / 2 + 6;
+    int sy = (MIMI_DISP_HEIGHT - MASCOT_H * sprite_scale) / 2 + 6;
 
-    fb_draw_sprite(sx, sy, frame, LOBSTER_W, LOBSTER_H, sprite_scale);
+    fb_draw_sprite(sx, sy, frame, MASCOT_W, MASCOT_H, sprite_scale);
     draw_mood_eyes(sx, sy, sprite_scale);
 
     /* Titre a droite du lobster */
-    int tx = sx + LOBSTER_W * sprite_scale + 15;
+    int tx = sx + MASCOT_W * sprite_scale + 15;
     fb_draw_string(tx, 25, "LilyClaw", COL_ACCENT, 2);
     fb_draw_string(tx, 52, sub, COL_DIM, 1);
 
@@ -649,7 +649,7 @@ static void draw_thinking(void)
     draw_status_bar();
 
     int anim = (s_frame_count / 4) % 2;
-    const uint16_t *frame = anim ? lobster_blink : lobster_idle;
+    const uint16_t *frame = anim ? mascot_blink : mascot_idle;
 
     int dots = (s_frame_count / 5) % 4;
     char think_text[16] = "Thinking";
@@ -658,18 +658,18 @@ static void draw_thinking(void)
 #if MIMI_DISP_IS_ROUND
     /* Rond : empilement vertical centre, comme draw_idle. */
     int sprite_scale = 2;
-    int sw = LOBSTER_W * sprite_scale;
+    int sw = MASCOT_W * sprite_scale;
     int sx = UI_X0 + (UI_W - sw) / 2;
     int sy = UI_Y0 + 18;
 
-    fb_draw_sprite(sx, sy, frame, LOBSTER_W, LOBSTER_H, sprite_scale);
+    fb_draw_sprite(sx, sy, frame, MASCOT_W, MASCOT_H, sprite_scale);
     s_mood = MOOD_FOCUSED;
     draw_mood_eyes(sx, sy, sprite_scale);
 
     /* "Thinking" varie de longueur : on centre sur le libelle le plus long
      * pour que le texte ne saute pas d'une frame a l'autre. */
     int tx = UI_X0 + (UI_W - 11 * 12) / 2;
-    int ty = sy + LOBSTER_H * sprite_scale + 12;
+    int ty = sy + MASCOT_H * sprite_scale + 12;
     fb_draw_string(tx, ty, think_text, COL_THINK, 2);
 
     int bar_w = UI_W - 20;
@@ -679,14 +679,14 @@ static void draw_thinking(void)
     /* Paysage : lobster a gauche (scale 3 = 96x96), thinking a droite */
     int sprite_scale = 3;
     int sx = 10;
-    int sy = (MIMI_DISP_HEIGHT - LOBSTER_H * sprite_scale) / 2 + 6;
+    int sy = (MIMI_DISP_HEIGHT - MASCOT_H * sprite_scale) / 2 + 6;
 
-    fb_draw_sprite(sx, sy, frame, LOBSTER_W, LOBSTER_H, sprite_scale);
+    fb_draw_sprite(sx, sy, frame, MASCOT_W, MASCOT_H, sprite_scale);
     s_mood = MOOD_FOCUSED;
     draw_mood_eyes(sx, sy, sprite_scale);
 
     /* Texte a droite */
-    int tx = sx + LOBSTER_W * sprite_scale + 15;
+    int tx = sx + MASCOT_W * sprite_scale + 15;
     fb_draw_string(tx, 35, think_text, COL_THINK, 2);
 
     int bar_x = tx;
@@ -752,10 +752,10 @@ static void draw_portal(void)
     /* Paysage : lobster a gauche (scale 3), infos a droite */
     int sprite_scale = 3;
     int sx = 10;
-    int sy = (MIMI_DISP_HEIGHT - LOBSTER_H * sprite_scale) / 2 + 6;
-    fb_draw_sprite(sx, sy, lobster_idle, LOBSTER_W, LOBSTER_H, sprite_scale);
+    int sy = (MIMI_DISP_HEIGHT - MASCOT_H * sprite_scale) / 2 + 6;
+    fb_draw_sprite(sx, sy, mascot_idle, MASCOT_W, MASCOT_H, sprite_scale);
 
-    int tx = sx + LOBSTER_W * sprite_scale + 15;
+    int tx = sx + MASCOT_W * sprite_scale + 15;
     fb_draw_string(tx, 10, "Setup Mode", COL_ACCENT, 2);
     fb_draw_string(tx, 35, "WiFi:", COL_DIM, 1);
     fb_draw_string(tx + 36, 35, MIMI_PORTAL_AP_SSID, COL_TEXT, 1);
@@ -777,18 +777,18 @@ static void draw_screensaver(void)
 
     /* Lobster qui marche — scale 2 = 64x64, hauteur dispo ~150px */
     int sprite_scale = 2;
-    int ly = UI_BOTTOM - 12 - LOBSTER_H * sprite_scale;
+    int ly = UI_BOTTOM - 12 - MASCOT_H * sprite_scale;
 
-    s_lobster_x += s_lobster_dir * 2;
-    if (s_lobster_x > UI_RIGHT - LOBSTER_W * sprite_scale - 5) {
-        s_lobster_dir = -1;
-    } else if (s_lobster_x < UI_X0 + 5) {
-        s_lobster_dir = 1;
+    s_mascot_x += s_mascot_dir * 2;
+    if (s_mascot_x > UI_RIGHT - MASCOT_W * sprite_scale - 5) {
+        s_mascot_dir = -1;
+    } else if (s_mascot_x < UI_X0 + 5) {
+        s_mascot_dir = 1;
     }
 
     bool walk_anim = (s_frame_count / 3) % 2;
-    const uint16_t *frame = walk_anim ? lobster_blink : lobster_idle;
-    fb_draw_sprite(s_lobster_x, ly, frame, LOBSTER_W, LOBSTER_H, sprite_scale);
+    const uint16_t *frame = walk_anim ? mascot_blink : mascot_idle;
+    fb_draw_sprite(s_mascot_x, ly, frame, MASCOT_W, MASCOT_H, sprite_scale);
 }
 
 /* ---- Radar sonar ---- */
@@ -1215,22 +1215,22 @@ static void draw_boot_animation(void)
     /* Paysage : lobster a gauche (scale 3), texte a droite */
     int sprite_scale = 3;
     int target_x = 10;
-    int target_y = UI_Y0 + (UI_H - LOBSTER_H * sprite_scale) / 2 + 6;
-    int tx = target_x + LOBSTER_W * sprite_scale + 15;
+    int target_y = UI_Y0 + (UI_H - MASCOT_H * sprite_scale) / 2 + 6;
+    int tx = target_x + MASCOT_W * sprite_scale + 15;
 
     /* Phase 1 : lobster glisse depuis la gauche (12 frames) */
     for (int f = 0; f < 12; f++) {
         fb_clear(COL_BG);
-        int slide_x = -LOBSTER_W * sprite_scale + (target_x + LOBSTER_W * sprite_scale) * f / 11;
+        int slide_x = -MASCOT_W * sprite_scale + (target_x + MASCOT_W * sprite_scale) * f / 11;
         if (f >= 10) slide_x = target_x + (11 - f) * 3;  /* petit rebond */
-        fb_draw_sprite(slide_x, target_y, lobster_idle, LOBSTER_W, LOBSTER_H, sprite_scale);
+        fb_draw_sprite(slide_x, target_y, mascot_idle, MASCOT_W, MASCOT_H, sprite_scale);
         fb_flush();
         vTaskDelay(pdMS_TO_TICKS(35));
     }
 
     /* Phase 2 : texte lettre par lettre */
     fb_clear(COL_BG);
-    fb_draw_sprite(target_x, target_y, lobster_idle, LOBSTER_W, LOBSTER_H, sprite_scale);
+    fb_draw_sprite(target_x, target_y, mascot_idle, MASCOT_W, MASCOT_H, sprite_scale);
     fb_flush();
 
     const char *title = "LilyClaw";
@@ -1243,13 +1243,13 @@ static void draw_boot_animation(void)
     /* Phase 3 : clin d'oeil */
     vTaskDelay(pdMS_TO_TICKS(250));
     fb_clear(COL_BG);
-    fb_draw_sprite(target_x, target_y, lobster_blink, LOBSTER_W, LOBSTER_H, sprite_scale);
+    fb_draw_sprite(target_x, target_y, mascot_blink, MASCOT_W, MASCOT_H, sprite_scale);
     fb_draw_string(tx, 40, "LilyClaw", COL_ACCENT, 2);
     fb_flush();
     vTaskDelay(pdMS_TO_TICKS(200));
 
     fb_clear(COL_BG);
-    fb_draw_sprite(target_x, target_y, lobster_idle, LOBSTER_W, LOBSTER_H, sprite_scale);
+    fb_draw_sprite(target_x, target_y, mascot_idle, MASCOT_W, MASCOT_H, sprite_scale);
     fb_draw_string(tx, 40, "LilyClaw", COL_ACCENT, 2);
     fb_draw_string(tx, 65, "Ready!", COL_GREEN, 1);
     fb_flush();

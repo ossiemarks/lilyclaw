@@ -22,7 +22,12 @@
 
 static const char *TAG = "tools";
 
-#define MAX_TOOLS 24
+/* 25 outils sont enregistres quand le BLE est actif (16 de base + 9 BLE) :
+ * a 24 le dernier, ble_list_bonded, etait silencieusement perdu. Marge
+ * volontaire pour les prochains. Le JSON expose au LLM est construit
+ * dynamiquement (cJSON_PrintUnformatted), il n'y a donc pas de tampon fixe
+ * a redimensionner en parallele. */
+#define MAX_TOOLS 32
 
 static mimi_tool_t s_tools[MAX_TOOLS];
 static int s_tool_count = 0;
